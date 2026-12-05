@@ -21,11 +21,17 @@ final class RestoreLegacyRecovery {
     private RestoreLegacyRecovery(){}
 
     static boolean recover(Path root)throws IOException {
-        return recover(root,RestoreLegacyRecovery::validatePair);
+        return recover(root,RestoreLegacyRecovery::validatePair,false);
+    }
+    static boolean recoverWithReceipt(Path root)throws IOException {
+        return recover(root,RestoreLegacyRecovery::validatePair,true);
     }
 
     // Package-private seam for isolated synthetic fixtures.
     static boolean recover(Path root,PairValidator validator)throws IOException {
+        return recover(root,validator,false);
+    }
+    private static boolean recover(Path root,PairValidator validator,boolean receipt)throws IOException {
         root=root.toAbsolutePath().normalize();
         directory(root);
         Path marker=root.resolve(".nasedka_restore_pending");
@@ -33,6 +39,7 @@ final class RestoreLegacyRecovery {
         regular(marker);
         if(Files.size(marker)!=MARKER.length||!Arrays.equals(MARKER,Files.readAllBytes(marker)))
             throw new IOException("Unrecognized legacy restore marker");
+        if(receipt)RestoreLegacyReceipt.classified(root,true);
         Path work=root.resolve(WORK);
         if(exists(work)&&new RestoreJournal(work).read()!=null)
             throw new IOException("Conflicting restore journals");
@@ -71,7 +78,12 @@ final class RestoreLegacyRecovery {
         for(int i=0;i<2;i++){
             noSidecars(live[i]);check(live[i],hashes[i]);
         }
+        // Re-force both verified live files, including an unchanged legacy
+        // live source, before removing the last recovery marker.
+        for(Path path:live)try(java.nio.channels.FileChannel c=java.nio.channels.FileChannel.open(
+                path,StandardOpenOption.WRITE,LinkOption.NOFOLLOW_LINKS)){c.force(true);}
         sync(root);
+        if(receipt)RestoreLegacyReceipt.record(root);
         Files.delete(marker);sync(root);
         return true;
     }

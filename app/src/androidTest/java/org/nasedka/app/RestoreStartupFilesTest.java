@@ -186,4 +186,55 @@ public class RestoreStartupFilesTest {
         blocked();assertEquals(1,version(inc));assertEquals(99,version(farm));assertNull(settings.generation());
         assertEquals("historical",batch(inc));
     }
+
+    private void legacyReplacedPair()throws Exception{
+        pair();insertBatch(inc,"old");
+        Files.move(inc,root.resolve("incuba.db.pre_restore.bak"));
+        Files.move(farm,root.resolve(FarmDb.NAME+".pre_restore.bak"));
+        schema(inc,true);insertBatch(inc,"new");schema(farm,false);
+        Files.write(root.resolve(".nasedka_restore_pending"),"rollback_if_interrupted".getBytes(StandardCharsets.US_ASCII));
+        RestoreFileStorage.sync(root);
+    }
+    @Test public void legacyRollbackReceiptPermitsRestartAndRetainsSources()throws Exception{
+        legacyReplacedPair();
+        Path old=root.resolve("incuba.db.pre_restore.bak");String hash=RestoreFileStorage.hash(old);
+        ready();assertEquals("old",batch(inc));assertEquals(hash,RestoreFileStorage.hash(old));
+        assertFalse(Files.exists(root.resolve(".nasedka_restore_pending")));
+        assertTrue(Files.isRegularFile(root.resolve(RestoreLegacyReceipt.NAME)));
+        UUID generation=settings.generation();
+        // The receipt describes retained sources, not mutable live data.
+        try(SQLiteDatabase db=SQLiteDatabase.openDatabase(inc.toString(),null,SQLiteDatabase.OPEN_READWRITE)){
+            db.execSQL("UPDATE batches SET name='edited' WHERE id=7");
+        }
+        RestoreSqlitePreparation.prepareClosed(inc);
+        reset();ready();assertEquals("edited",batch(inc));assertEquals(generation,settings.generation());
+    }
+    @Test public void changedLegacyRemnantAfterReceiptBlocksStartup()throws Exception{
+        legacyReplacedPair();ready();
+        Path old=root.resolve("incuba.db.pre_restore.bak");
+        Files.write(old,new byte[]{0x55},StandardOpenOption.APPEND);
+        String hash=RestoreFileStorage.hash(old);reset();blocked();assertEquals(hash,RestoreFileStorage.hash(old));
+        assertEquals("old",batch(inc));
+    }
+    @Test public void receiptPublishedBeforeMarkerRemovalCanResume()throws Exception{
+        legacyReplacedPair();
+        // Model interruption after successful source replacement and receipt
+        // publication but before marker removal. No real kill in this method.
+        Path marker=root.resolve(".nasedka_restore_pending");
+        RestoreLegacyRecovery.recoverWithReceipt(root);
+        Files.write(marker,"rollback_if_interrupted".getBytes(StandardCharsets.US_ASCII));
+        RestoreFileStorage.sync(root);
+        ready();assertFalse(Files.exists(marker));assertEquals("old",batch(inc));
+    }
+    @Test public void missingPairWithReceiptCannotInitializeNewDatabase()throws Exception{
+        legacyReplacedPair();RestoreLegacyRecovery.recoverWithReceipt(root);
+        assertNull(settings.generation());
+        Files.delete(farm);reset();blocked();assertFalse(Files.exists(farm));
+        assertTrue(Files.exists(root.resolve(FarmDb.NAME+".pre_restore.bak")));
+    }
+    @Test public void orphanReceiptTempWithoutMarkerPreserved()throws Exception{
+        pair();Path temp=root.resolve(RestoreLegacyReceipt.TEMP);
+        byte[] partial={1,2,3};Files.write(temp,partial);
+        blocked();assertArrayEquals(partial,Files.readAllBytes(temp));assertNull(settings.generation());
+    }
 }

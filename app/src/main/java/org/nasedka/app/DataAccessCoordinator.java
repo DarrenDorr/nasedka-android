@@ -15,6 +15,12 @@ import java.util.UUID;
 final class DataAccessCoordinator {
     enum State { STARTING, READY, SHORT, SNAPSHOT, RESTORE, RECOVERY_REQUIRED }
     enum Work { SNAPSHOT, RESTORE, RECOVERY }
+    enum AdmissionStatus { ADMITTED, STALE, BUSY, BLOCKED }
+    static final class Admission {
+        final AdmissionStatus status;
+        final Lease lease;
+        private Admission(AdmissionStatus status,Lease lease){this.status=status;this.lease=lease;}
+    }
 
     private final Object mutex = new Object();
     private State state = State.STARTING;
@@ -87,6 +93,28 @@ final class DataAccessCoordinator {
             Lease lease=new Lease(this,null,top);
             top=lease;state=State.SHORT;
             return lease;
+        }
+    }
+
+    /** Persistent notification identity is checked atomically with admission. */
+    Admission admitGeneration(UUID expected){
+        synchronized(mutex){
+            if(expected==null)return new Admission(AdmissionStatus.STALE,null);
+            if(state==State.STARTING||state==State.RECOVERY_REQUIRED)
+                return new Admission(AdmissionStatus.BLOCKED,null);
+            if(state!=State.READY&&!(state==State.SHORT&&top!=null&&top.owner==Thread.currentThread()))
+                return new Admission(AdmissionStatus.BUSY,null);
+            if(!expected.equals(generation))return new Admission(AdmissionStatus.STALE,null);
+            return new Admission(AdmissionStatus.ADMITTED,admitShort(null,false));
+        }
+    }
+
+    /** Reserve an export/restore after a picker result, with no token TOCTOU. */
+    Ticket tryReserve(Work work,Token expected){
+        synchronized(mutex){
+            if(work==null||work==Work.RECOVERY||state!=State.READY||expected==null||
+                    expected.source!=this||!expected.generation.equals(generation)||expected.epoch!=viewEpoch)return null;
+            return tryReserve(work);
         }
     }
 

@@ -131,8 +131,15 @@ final class RestoreFileStorage implements RestoreProtocol.Storage {
             throw new IOException("Verification in wrong phase");
         return entry(phase);
     }
-    private void replaceDb(int index,boolean next) throws IOException {
+    private RestoreJournal.Entry confirmedPending()throws IOException {
         RestoreJournal.Entry e=entry(Phase.PENDING);
+        // A failed directory force after PENDING rename is ambiguous. Never
+        // change a live file or preferences until this record is durable.
+        sync(root);journal.confirmPending(e);
+        return e;
+    }
+    private void replaceDb(int index,boolean next) throws IOException {
+        RestoreJournal.Entry e=confirmedPending();
         // Before any destructive rollback/apply, prove all three source copies.
         checkSources(e,next);
         Path source=(next?staged:old)[index];
@@ -141,7 +148,7 @@ final class RestoreFileStorage implements RestoreProtocol.Storage {
         check(live[index],e.hashes()[index+(next?3:0)]);
     }
     private void replacePrefs(boolean next) throws IOException {
-        RestoreJournal.Entry e=entry(Phase.PENDING);
+        RestoreJournal.Entry e=confirmedPending();
         checkSources(e,next);
         Path source=(next?staged:old)[2];
         byte[] bytes=readPrefs(source);

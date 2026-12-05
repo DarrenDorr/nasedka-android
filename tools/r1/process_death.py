@@ -13,6 +13,7 @@ cases = {
     "committed": ("COMMITTED", "NEW_GENERATION"),
     "rollback": ("PENDING", "OLD_GENERATION"),
     "rolled-back-cleanup": ("ROLLED_BACK", "OLD_GENERATION"),
+    "ambiguous-settings": ("PENDING", "OLD_GENERATION"),
 }
 out = pathlib.Path(output)
 out.mkdir(parents=True, exist_ok=True)
@@ -70,4 +71,4 @@ for case, (phase, outcome) in cases.items():
     print(f"{case}: killed PID {pid}, independent PID {new_pid}, {outcome}", flush=True)
     (out / "process-death.json").write_text(json.dumps({"api": 35, "cases": results}, indent=2) + "\n")
 assert len(results) == len(cases)
-print("R1 process death: 6/6 actual process exits and independent recoveries PASS", flush=True)
+print(f"R1 process death: {len(cases)}/{len(cases)} actual process exits and independent recoveries PASS", flush=True)

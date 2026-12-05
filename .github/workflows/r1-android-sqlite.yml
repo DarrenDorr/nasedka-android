@@ -139,20 +139,27 @@ jobs:
           print(f"R1: {len(cases)} executed Android SQLite tests; required methods present.")
           storage_cases = [c for p in files for c in ET.parse(p).getroot().iter("testcase")
                            if c.get("classname","").endswith(".RestoreFileStorageTest")]
-          storage_expected = set(["restoreTwoSqliteFilesAndSettings","recoverAfterOneFileReplacement","failedSettingsWriteAfterBothDatabasesRecovers","corruptRollbackSourceKeepsJournalAndOtherCopies","legacyMarkerAndSidecarsBlockBeforeMutation","preparedWalPreservesCommittedRows","missingSqliteIsNotCreatedByPreparation","insufficientSpaceRejectsBeforeJournalOrLiveChanges","settingsFailureAfterWriteStillRollsBack","repeatedRecoveryAfterPartialRollback","committedRecoveryAfterPartialCleanupRetainsNewData","legacyRecoveryAcrossAllFiveRenamePrefixes","legacyRecoveryRepeatsAfterFirstCopy","legacyAmbiguousOrMalformedMarkerPreservesFiles","legacyConflictingJournalOrFailedValidationBlocksReplacement","legacyRecoveryValidatesRealVersionTwoSchemas","realWriteDenialDuringApplyRetainsPending","realWriteDenialDuringCommitPublicationRollsBack","realWriteDenialDuringRollbackPreservesSources","ambiguousCommittedForceRetainsCopiesUntilResynced","ambiguousRolledBackForceRetainsCopiesUntilResynced","ambiguousJournalRemovalRequiresDurableAbsence","generationCommitAndRollbackPreserveCorrectUuid","legacySettingsEncodingRemainsByteIdenticalAndRemovesGeneration","malformedGenerationAndUnknownVersionRejectWithoutMutation","targetGenerationIgnoresImportedUuidAndSchedulerState","generationTokenChangesOnlyAfterVerifiedRestoreOutcome","startupGenerationInitializationIsStableAndPreservesSettings","falseCommitQuarantinesCachedGenerationAcrossAdapterInstances","falseCommitDuringRestoreRetainsPendingAndBlocksSameProcessRecovery"])
+          storage_expected = set(["restoreTwoSqliteFilesAndSettings","recoverAfterOneFileReplacement","failedSettingsWriteAfterBothDatabasesRecovers","corruptRollbackSourceKeepsJournalAndOtherCopies","legacyMarkerAndSidecarsBlockBeforeMutation","preparedWalPreservesCommittedRows","missingSqliteIsNotCreatedByPreparation","insufficientSpaceRejectsBeforeJournalOrLiveChanges","settingsFailureAfterWriteStillRollsBack","repeatedRecoveryAfterPartialRollback","committedRecoveryAfterPartialCleanupRetainsNewData","legacyRecoveryAcrossAllFiveRenamePrefixes","legacyRecoveryRepeatsAfterFirstCopy","legacyAmbiguousOrMalformedMarkerPreservesFiles","legacyConflictingJournalOrFailedValidationBlocksReplacement","legacyRecoveryValidatesRealVersionTwoSchemas","realWriteDenialDuringApplyRetainsPending","realWriteDenialDuringCommitPublicationRollsBack","realWriteDenialDuringRollbackPreservesSources","ambiguousCommittedForceRetainsCopiesUntilResynced","ambiguousRolledBackForceRetainsCopiesUntilResynced","ambiguousJournalRemovalRequiresDurableAbsence","generationCommitAndRollbackPreserveCorrectUuid","legacySettingsEncodingRemainsByteIdenticalAndRemovesGeneration","malformedGenerationAndUnknownVersionRejectWithoutMutation","targetGenerationIgnoresImportedUuidAndSchedulerState","generationTokenChangesOnlyAfterVerifiedRestoreOutcome","startupGenerationInitializationIsStableAndPreservesSettings","falseCommitQuarantinesCachedGenerationAcrossAdapterInstances","falseCommitDuringRestoreRetainsPendingAndBlocksSameProcessRecovery","ambiguousPendingPublicationRequiresResyncBeforeMutation"])
           assert len(storage_cases) == len(storage_expected), "Wrong storage test count"
           assert {c.get("name") for c in storage_cases} == storage_expected, "Missing/unexpected storage tests"
           assert all(not any(c.find(t) is not None for t in ("failure","error","skipped")) for c in storage_cases)
           print(f"R1: {len(storage_cases)} executed Android file storage tests; required methods present.")
           startup_cases = [c for p in files for c in ET.parse(p).getroot().iter("testcase")
                            if c.get("classname","") == "org.nasedka.app.RestoreStartupFilesTest"]
-          startup_expected = set(["freshStartupCreatesActualSchemasAndStableGeneration","historicalPartialPairPreservesExistingRows","establishedMissingDatabaseIsNotRecreated","orphanSidecarOrInitializationStageBlocksCreation","malformedJournalAndLegacyConflictPreserveEvidence","v2PendingRecoveredBeforeOpeningActualPair","corruptDatabaseIsPreservedAndPartnerNotCreated","legacyRemnantsWithoutMarkerRemainBlockedAndUntouched","actualV1PairMigratesWithoutLosingIdsAndLinks","mixedSchemaAfterFirstMigrationResumesSecond","historicalV1PartialPairMigratesAndCreatesMissingPartner","unexpectedPartnerSchemaBlocksBeforeFirstMigration","unknownSchemaVersionBlocksWithoutRecreation"])
+          startup_expected = set(["freshStartupCreatesActualSchemasAndStableGeneration","historicalPartialPairPreservesExistingRows","establishedMissingDatabaseIsNotRecreated","orphanSidecarOrInitializationStageBlocksCreation","malformedJournalAndLegacyConflictPreserveEvidence","v2PendingRecoveredBeforeOpeningActualPair","corruptDatabaseIsPreservedAndPartnerNotCreated","legacyRemnantsWithoutMarkerRemainBlockedAndUntouched","actualV1PairMigratesWithoutLosingIdsAndLinks","mixedSchemaAfterFirstMigrationResumesSecond","historicalV1PartialPairMigratesAndCreatesMissingPartner","unexpectedPartnerSchemaBlocksBeforeFirstMigration","unknownSchemaVersionBlocksWithoutRecreation","legacyRollbackReceiptPermitsRestartAndRetainsSources","changedLegacyRemnantAfterReceiptBlocksStartup","receiptPublishedBeforeMarkerRemovalCanResume","missingPairWithReceiptCannotInitializeNewDatabase","orphanReceiptTempWithoutMarkerPreserved"])
           assert len(startup_cases) == len(startup_expected)
           assert {c.get("name") for c in startup_cases} == startup_expected
           assert all(not any(c.find(t) is not None for t in ("failure","error","skipped")) for c in startup_cases)
           print(f"R1: {len(startup_cases)} executed Android startup file tests; required methods present.")
+          generation_cases = [c for p in files for c in ET.parse(p).getroot().iter("testcase")
+                              if c.get("classname","") == "org.nasedka.app.RestoreGenerationIntentTest"]
+          generation_expected = set(["realPendingIntentIdentityChangesAcrossGenerations","staleVersionedActionAndReusedIdRejected","unversionedMalformedOrMismatchedActionsRejected","busyAndBlockedActionsNeverReceiveLease","allActionKindsHaveDistinctCanonicalIdentities"])
+          assert len(generation_cases) == len(generation_expected)
+          assert {c.get("name") for c in generation_cases} == generation_expected
+          assert all(not any(c.find(t) is not None for t in ("failure","error","skipped")) for c in generation_cases)
+          print(f"R1: {len(generation_cases)} executed generation intent tests; required methods present.")
           PY
-      - name: Verify process death evidence (six independent recoveries)
+      - name: Verify process death evidence (seven independent recoveries)
         if: always()
         shell: bash
         run: |
@@ -167,6 +174,7 @@ jobs:
               "committed": ("COMMITTED", "NEW_GENERATION"),
               "rollback": ("PENDING", "OLD_GENERATION"),
               "rolled-back-cleanup": ("ROLLED_BACK", "OLD_GENERATION"),
+              "ambiguous-settings": ("PENDING", "OLD_GENERATION"),
           }
           assert data["api"] == 35
           cases = data["cases"]
@@ -177,7 +185,7 @@ jobs:
               assert c["result"] == "PASS"
               assert c["killed_pid"] > 0 and c["recovery_pid"] > 0
               assert c["killed_pid"] != c["recovery_pid"]
-          print("R1 process death evidence: 6 distinct cases verified")
+          print("R1 process death evidence: 7 distinct cases verified")
           PY
       - name: Verify Android bounded ENOSPC evidence
         if: always()

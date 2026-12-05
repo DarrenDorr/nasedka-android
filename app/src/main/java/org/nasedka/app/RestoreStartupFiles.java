@@ -16,8 +16,6 @@ import static org.nasedka.app.RestoreFileStorage.*;
 final class RestoreStartupFiles implements RestoreStartupGate.Backend {
     private static final String INC="incuba.db", FARM=FarmDb.NAME;
     private static final String MARKER=".nasedka_restore_pending";
-    private static final String[] LEGACY={"incuba.db.pre_restore.bak","nasedka_farm.db.pre_restore.bak",
-            "incuba_restore_stage.db","farm_restore_stage.db"};
     private final Context context;
     private final Path root,work;
     private final RestoreSettingsPort settings;
@@ -43,12 +41,18 @@ final class RestoreStartupFiles implements RestoreStartupGate.Backend {
     @Override public RestoreStartupGate.Inspection inspect()throws IOException{
         directory(root);
         boolean marker=file(root.resolve(MARKER)), remnants=false;
-        for(String name:LEGACY)remnants=family(root.resolve(name))||remnants;
+        boolean classified=RestoreLegacyReceipt.classified(root,marker);
+        for(String name:RestoreLegacyReceipt.NAMES){
+            boolean present=family(root.resolve(name));
+            if(present&&!classified)remnants=true;
+        }
         // If initialization was interrupted, preserve its private staging file.
         // Do not guess that the surviving database is a fresh empty DB.
         for(String name:new String[]{INC,FARM})
             remnants=family(root.resolve(name+".startup-init"))||remnants;
         boolean inc=file(root.resolve(INC)),farm=file(root.resolve(FARM));
+        // A receipt proves prior database existence, never a fresh install.
+        if(classified&&(!inc||!farm)&&!marker)remnants=true;
         // Missing live base with any sidecar is not a normal fresh install.
         if(!inc && family(root.resolve(INC)))remnants=true;
         if(!farm && family(root.resolve(FARM)))remnants=true;
@@ -76,10 +80,7 @@ final class RestoreStartupFiles implements RestoreStartupGate.Backend {
     }
 
     @Override public void recoverLegacy()throws IOException{
-        if(!RestoreLegacyRecovery.recover(root))throw new IOException("Legacy marker disappeared");
-        // The existing recovery deliberately retains old/staged files.
-        // inspect still reports these as unclassified; fail closed until a
-        // durable classification/disposition protocol is implemented.
+        if(!RestoreLegacyRecovery.recoverWithReceipt(root))throw new IOException("Legacy marker disappeared");
     }
     @Override public void recoverV2()throws IOException{
         new RestoreProtocol(new RestoreFileStorage(root,settings,null)).recover();

@@ -15,3 +15,6 @@ Actual synthetic files; mixed version is modeled by completing one migration, no
 
 ## Remaining blockers
 Legacy remnants durable classification and interrupted initialization disposition, independent process restart after simulated ambiguous prefs commit, PENDING durability review and full startup audit. User data may contain legitimate legacy variants outside known shapes or relation errors; block and diagnose, never silently overwrite. No Application/helper/runtime wiring; still R1-F01/F02 OPEN, PR #8 Draft. No release or merge until joint -3/-4. Approved design/public JSON v1 unchanged; actual device/archival APK upgrade and physical power loss not proved.
+
+## 05.12.2026 — подтверждение CI
+Commit `957e19ab7f29340ec35e96d4874f91c54aa5f047`, build 45565196483/job 139038166169 and Android 45565196265/job 139038165788 SUCCESS, 102/102 by exact CI gates. Job stdout checked, short-lived XML/JSON/log ZIP artifacts no longer listed; independent archive verification unavailable. [Evidence](../security/evidence/R1_1B_3C2B2A_FINAL_2026-12-05.json). Known v1/v2 migration passes isolated tests; archival upgrade remains open. User requested larger cycle; [combined package](R1_1B_3C_COMPLEX_2026-12-05.md).

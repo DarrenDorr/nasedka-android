@@ -316,8 +316,9 @@ public class RestoreFileStorageTest {
     // Every non-failing invocation performs the original real force.
     private static final class JournalForceFault implements RestoreJournal.DirectorySync {
         boolean armed;
-        int failures;
+        int failures,skip;
         @Override public void force(Path directory)throws IOException {
+            if(armed&&skip>0){skip--;RestoreFileStorage.sync(directory);return;}
             if(armed){armed=false;failures++;throw new IOException("Injected journal directory force failure");}
             RestoreFileStorage.sync(directory);
         }
@@ -488,7 +489,7 @@ public class RestoreFileStorageTest {
     // Simulate the Android contract where commit reports failure even though
     // the in-memory map changed. Delegate edits to actual isolated prefs.
     // This is NOT a physical I/O failure or proof of disk state.
-    private static SharedPreferences falseCommit(SharedPreferences backing){
+    static SharedPreferences falseCommit(SharedPreferences backing){
         return (SharedPreferences)java.lang.reflect.Proxy.newProxyInstance(
                 SharedPreferences.class.getClassLoader(),new Class<?>[]{SharedPreferences.class},
                 (proxy,method,args)->{
@@ -530,5 +531,19 @@ public class RestoreFileStorageTest {
         rejected(()->new RestoreProtocol(new RestoreFileStorage(root,new RestoreSettingsPort(failing),null)).recover());
         assertEquals(PENDING,s.readPhase());assertTrue(Files.exists(work.resolve("old-prefs.bin")));
         // Intentionally no READY claim or same-process bypass through backing.
+    }
+
+    @Test public void ambiguousPendingPublicationRequiresResyncBeforeMutation()throws Exception{
+        JournalForceFault fault=new JournalForceFault();
+        RestoreFileStorage s=faultStorage(newSettings,fault);s.prepare();
+        // Skip confirmAbsent in publish, then fail the post-rename force.
+        fault.skip=1;forceRejected(()->s.publish(NONE,PENDING),fault);
+        assertEquals(PENDING,s.readPhase());assertGeneration(false);assertRollbackCopiesPresent();
+        forceRejected(s::applyIncubation,fault);assertGeneration(false);
+        RestoreFileStorage reopened=faultStorage(null,fault);
+        forceRejected(()->new RestoreProtocol(reopened).recover(),fault);
+        assertEquals(PENDING,reopened.readPhase());assertGeneration(false);assertRollbackCopiesPresent();
+        assertEquals(OLD_GENERATION,new RestoreProtocol(faultStorage(null,fault)).recover());
+        assertEquals(NONE,storage(null).readPhase());assertGeneration(false);
     }
 }

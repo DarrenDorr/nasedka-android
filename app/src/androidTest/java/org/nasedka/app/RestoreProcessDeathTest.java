@@ -23,7 +23,7 @@ import static org.nasedka.app.RestoreProtocol.Outcome.*;
 @RunWith(AndroidJUnit4.class)
 public class RestoreProcessDeathTest {
     private static final Set<String> CASES=new HashSet<>(Arrays.asList(
-            "prepared","first-db","settings","committed","rollback","rolled-back-cleanup"));
+            "prepared","first-db","settings","committed","rollback","rolled-back-cleanup","ambiguous-settings"));
     private String scenario(){
         String s=InstrumentationRegistry.getArguments().getString("r1_case");
         assertTrue("Explicit supported crash case required",CASES.contains(s));return s;
@@ -73,12 +73,24 @@ public class RestoreProcessDeathTest {
         db(root.resolve("incuba.db"),"old-inc");db(root.resolve("nasedka_farm.db"),"old-farm");
         db(work.resolve(RestoreFileStorage.INCOMING_INC),"new-inc");
         db(work.resolve(RestoreFileStorage.INCOMING_FARM),"new-farm");
-        RestoreFileStorage s=new RestoreFileStorage(root,port,settings(true));
+        boolean ambiguous="ambiguous-settings".equals(name);
+        RestoreSettingsPort writer=ambiguous?
+                new RestoreSettingsPort(RestoreFileStorageTest.falseCommit(prefs)):port;
+        RestoreFileStorage s=new RestoreFileStorage(root,writer,settings(true));
         s.prepare();
         if(!"prepared".equals(name)){
             s.publish(NONE,PENDING);s.applyIncubation();
             if(!"first-db".equals(name)){
-                s.applyFarm();s.applySettings();
+                s.applyFarm();
+                if(ambiguous){
+                    try{s.applySettings();fail("Expected simulated commit failure");}
+                    catch(IOException e){assertEquals("Settings commit failed",e.getMessage());}
+                    assertEquals("00000000-0000-4000-8000-000000000002",
+                            prefs.getString(RestoreSettingsPort.GENERATION,null));
+                    try{writer.read();fail("Quarantined settings read");}
+                    catch(IOException e){assertTrue(e.getMessage().contains("uncertain"));}
+                    assertTrue(Files.isRegularFile(work.resolve("old-prefs.bin")));
+                }else s.applySettings();
                 if("committed".equals(name)){
                     s.verifyNew();s.publish(PENDING,COMMITTED);
                     Files.delete(work.resolve("old-inc.db"));RestoreFileStorage.sync(work);

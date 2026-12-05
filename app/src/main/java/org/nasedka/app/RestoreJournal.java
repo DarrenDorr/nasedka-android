@@ -138,6 +138,16 @@ final class RestoreJournal {
         if(expected==null || (expected.phase!=RestoreProtocol.Phase.COMMITTED
                 && expected.phase!=RestoreProtocol.Phase.ROLLED_BACK))
             throw new IOException("Not a terminal journal");
+        confirmRecord(expected);
+    }
+
+    void confirmPending(Entry expected)throws IOException {
+        if(expected==null||expected.phase!=RestoreProtocol.Phase.PENDING)
+            throw new IOException("Not a pending journal");
+        confirmRecord(expected);
+    }
+
+    private void confirmRecord(Entry expected)throws IOException {
         requireSame(expected);
         try(FileChannel channel=FileChannel.open(live,StandardOpenOption.WRITE,LinkOption.NOFOLLOW_LINKS)){
             channel.force(true);
