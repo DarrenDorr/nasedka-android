@@ -23,6 +23,8 @@ final class RestoreStartupGate {
         boolean pair(){return incubation&&farm;}
     }
     interface Backend {
+        // Resolve only positively identified initialization evidence under exclusive recovery.
+        default void recoverInitialization()throws IOException{}
         // Must throw on unreadable/ambiguous metadata; NONE must be durable.
         Inspection inspect()throws IOException;
         void recoverLegacy()throws IOException;
@@ -44,6 +46,7 @@ final class RestoreStartupGate {
         if(ticket==null)return false;
         try(DataAccessCoordinator.Lease lease=coordinator.claim(ticket)){
             if(lease==null)throw new IllegalStateException("Lost recovery reservation");
+            backend.recoverInitialization();
             Inspection before=backend.inspect();
             boolean recovered=false;
             if(before.legacyMarker){

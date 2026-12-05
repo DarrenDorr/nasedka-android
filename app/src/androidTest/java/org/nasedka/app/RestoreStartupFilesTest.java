@@ -237,4 +237,52 @@ public class RestoreStartupFilesTest {
         byte[] partial={1,2,3};Files.write(temp,partial);
         blocked();assertArrayEquals(partial,Files.readAllBytes(temp));assertNull(settings.generation());
     }
+
+    @Test public void interruptedInitializationWithIntentArchivesStageAndResumes()throws Exception{
+        UUID id=UUID.randomUUID();Path marker=root.resolve(RestoreStartupFiles.INIT_MARKER);
+        RestoreFileStorage.writeDurable(marker,RestoreStartupFiles.initRecord("incuba.db",id));
+        Path stage=root.resolve("incuba.db.startup-init");
+        byte[] bytes={1,2,3,4};Files.write(stage,bytes);
+        Path wal=root.resolve("incuba.db.startup-init-wal");Files.write(wal,new byte[]{5,6});
+        ready();
+        Path archive=root.resolve("startup-preserved-"+id);
+        assertArrayEquals(bytes,Files.readAllBytes(archive.resolve(stage.getFileName())));
+        assertArrayEquals(new byte[]{5,6},Files.readAllBytes(archive.resolve(wal.getFileName())));
+        assertFalse(Files.exists(marker));assertFalse(Files.exists(stage));
+        RestoreLegacyRecovery.validatePair(inc,farm);
+    }
+    @Test public void initializationAfterPublishedRenameKeepsExistingFile()throws Exception{
+        UUID id=UUID.randomUUID();Path marker=root.resolve(RestoreStartupFiles.INIT_MARKER);
+        RestoreFileStorage.writeDurable(marker,RestoreStartupFiles.initRecord("incuba.db",id));
+        schema(inc,true);insertBatch(inc,"published");
+        ready();assertEquals("published",batch(inc));assertFalse(Files.exists(marker));
+        assertFalse(Files.exists(root.resolve("startup-preserved-"+id)));
+    }
+    @Test public void initializationArchiveCanResumeAfterPartialMove()throws Exception{
+        UUID id=UUID.randomUUID();Path marker=root.resolve(RestoreStartupFiles.INIT_MARKER);
+        RestoreFileStorage.writeDurable(marker,RestoreStartupFiles.initRecord("incuba.db",id));
+        Path archive=Files.createDirectory(root.resolve("startup-preserved-"+id));
+        Files.write(archive.resolve("incuba.db.startup-init"),new byte[]{7,8});
+        Files.write(root.resolve("incuba.db.startup-init-journal"),new byte[]{9});
+        ready();
+        assertArrayEquals(new byte[]{7,8},Files.readAllBytes(archive.resolve("incuba.db.startup-init")));
+        assertArrayEquals(new byte[]{9},Files.readAllBytes(archive.resolve("incuba.db.startup-init-journal")));
+        assertFalse(Files.exists(marker));
+    }
+    @Test public void initializationIntentCannotReplaceEstablishedMissingDatabase()throws Exception{
+        schema(inc,true);settings.initializeGeneration();UUID id=UUID.randomUUID();
+        Path marker=root.resolve(RestoreStartupFiles.INIT_MARKER);
+        byte[] bytes=RestoreStartupFiles.initRecord(FarmDb.NAME,id);
+        RestoreFileStorage.writeDurable(marker,bytes);
+        blocked();assertFalse(Files.exists(farm));assertArrayEquals(bytes,Files.readAllBytes(marker));
+    }
+    @Test public void unpublishedInitializationIntentIsPreservedWithoutGuessingStage()throws Exception{
+        Path temp=root.resolve(RestoreStartupFiles.INIT_MARKER+".r1tmp");
+        byte[] bytes={1,2};Files.write(temp,bytes);
+        ready();assertFalse(Files.exists(temp));
+        try(DirectoryStream<Path> archives=Files.newDirectoryStream(root,"startup-intent-unpublished-*")){
+            Iterator<Path> it=archives.iterator();assertTrue(it.hasNext());
+            assertArrayEquals(bytes,Files.readAllBytes(it.next()));assertFalse(it.hasNext());
+        }
+    }
 }
