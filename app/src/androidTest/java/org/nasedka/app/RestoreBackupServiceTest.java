@@ -153,4 +153,83 @@ public class RestoreBackupServiceTest {
         assertArrayEquals(bad,Files.readAllBytes(live));
         assertFalse(Files.exists(previous));
     }
+
+    // API35 CI: actual system ContentProvider, not a mock stream or a file URI.
+    // Keep the synthetic download pending and remove it even on failure.
+    private android.net.Uri pendingDocument()throws Exception{
+        android.content.ContentValues values=new android.content.ContentValues();
+        values.put(android.provider.MediaStore.MediaColumns.DISPLAY_NAME,"nasedka-test-"+UUID.randomUUID()+".json");
+        values.put(android.provider.MediaStore.MediaColumns.MIME_TYPE,"application/json");
+        values.put(android.provider.MediaStore.MediaColumns.RELATIVE_PATH,android.os.Environment.DIRECTORY_DOWNLOADS+"/NasedkaTests");
+        values.put(android.provider.MediaStore.MediaColumns.IS_PENDING,1);
+        android.net.Uri uri=context.getContentResolver().insert(
+                android.provider.MediaStore.Downloads.EXTERNAL_CONTENT_URI,values);
+        assertNotNull(uri);return uri;
+    }
+    @Test public void realContentProviderRoundTripUsesProductionDocumentService()throws Exception{
+        seed("provider original");android.net.Uri uri=pendingDocument();
+        android.content.ContentResolver resolver=context.getContentResolver();
+        try{
+            DataAccessCoordinator.Token original=token();
+            BackupDocuments.exportBackup(resolver,uri,coordinator,service,original);
+            byte[] exported=BackupDocuments.read(resolver,uri);
+            assertEquals("provider original",batch(json(exported)));
+            try(DataAccessCoordinator.Lease l=coordinator.tryShort();
+                SQLiteDatabase db=SQLiteDatabase.openDatabase(root.resolve("incuba.db").toString(),null,SQLiteDatabase.OPEN_READWRITE)){
+                assertNotNull(l);db.execSQL("UPDATE batches SET name='provider edited' WHERE id=7");
+            }
+            UUID before=settings.generation();
+            assertEquals(RestoreProtocol.Outcome.NEW_GENERATION,BackupDocuments.importBackup(resolver,uri,coordinator,service,original));
+            assertNotEquals(before,settings.generation());
+            assertEquals("provider original",batch(json(snapshot())));
+            assertEquals("provider edited",batch(json(Files.readAllBytes(previous))));
+            assertNull(coordinator.tryShort(original));
+            assertArrayEquals(exported,BackupDocuments.read(resolver,uri));
+        }finally{resolver.delete(uri,null,null);}
+    }
+    @Test public void staleDocumentSelectionCannotOverwriteProviderOrRestoreData()throws Exception{
+        seed("stable");android.net.Uri uri=pendingDocument();
+        android.content.ContentResolver resolver=context.getContentResolver();
+        try{
+            DataAccessCoordinator.Token old=token();
+            BackupDocuments.exportBackup(resolver,uri,coordinator,service,old);
+            byte[] preserved=BackupDocuments.read(resolver,uri);
+            BackupDocuments.importBackup(resolver,uri,coordinator,service,old);
+            UUID current=settings.generation();
+            String hash=RestoreFileStorage.hash(root.resolve("incuba.db"));
+            try{BackupDocuments.exportBackup(resolver,uri,coordinator,service,old);fail("Stale export");}
+            catch(IOException expected){}
+            try{BackupDocuments.importBackup(resolver,uri,coordinator,service,old);fail("Stale import");}
+            catch(IOException expected){}
+            assertArrayEquals(preserved,BackupDocuments.read(resolver,uri));
+            assertEquals(hash,RestoreFileStorage.hash(root.resolve("incuba.db")));
+            assertEquals(current,settings.generation());assertEquals(DataAccessCoordinator.State.READY,coordinator.state());
+        }finally{resolver.delete(uri,null,null);}
+    }
+    @Test public void realProviderExportRejectsForeignThreadMutationDuringReservation()throws Exception{
+        seed("concurrent");android.net.Uri uri=pendingDocument();
+        android.content.ContentResolver resolver=context.getContentResolver();
+        java.util.concurrent.ExecutorService worker=java.util.concurrent.Executors.newSingleThreadExecutor();
+        DataAccessCoordinator.Token old=token();
+        DataAccessCoordinator.Ticket reserved=reserve(DataAccessCoordinator.Work.SNAPSHOT);
+        try{
+            java.util.concurrent.Future<Boolean> denied=worker.submit(()->{
+                try(DataAccessCoordinator.Lease l=coordinator.tryShort()){return l==null;}
+            });
+            assertTrue(denied.get(5,java.util.concurrent.TimeUnit.SECONDS));
+            byte[] captured=worker.submit(()->service.snapshot(reserved)).get(15,java.util.concurrent.TimeUnit.SECONDS);
+            assertEquals(DataAccessCoordinator.State.READY,coordinator.state());
+            try(DataAccessCoordinator.Lease l=coordinator.tryShort(old);
+                SQLiteDatabase db=SQLiteDatabase.openDatabase(root.resolve("incuba.db").toString(),null,SQLiteDatabase.OPEN_READWRITE)){
+                assertNotNull(l);db.execSQL("UPDATE batches SET name='after capture' WHERE id=7");
+            }
+            BackupDocuments.write(resolver,uri,captured);
+            assertEquals("concurrent",batch(json(BackupDocuments.read(resolver,uri))));
+            assertEquals("after capture",batch(json(snapshot())));
+        }finally{
+            coordinator.cancel(reserved);worker.shutdownNow();
+            try{assertTrue(worker.awaitTermination(15,java.util.concurrent.TimeUnit.SECONDS));}
+            finally{resolver.delete(uri,null,null);}
+        }
+    }
 }

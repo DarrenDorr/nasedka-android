@@ -17,3 +17,6 @@ Total target 46 JVM + 81 ordinary Android + 7 actual process death + 2 bounded E
 
 ## D. Remaining closure conditions
 Do not claim R1.1 closed until CI on exact head succeeds and full A01–A13 coverage verified, actual SAF/restore form lifecycle and notification busy/retry behavior, concurrent operations, upgrade and physical device gates appropriately tested. Startup marker interruption physical kill not covered, ambiguity policy remains conservative. Existing business relation errors may block startup, explicit recovery path needed; archive management and disk-full overall capacity remain. UI design/public JSON/schema unchanged. R1-F01/F02 OPEN; PR #8 Draft; no main merge or release. Next grouped verification + targeted fixes then R1.2/R1.3 together.
+
+## Verified result
+136/136 on 3934509138bbecbd6cc8ee04b0a33041961dc393, both CI runs successful. Three downloaded ZIP digests matched; six XML, seven independent process cases and ENOSPC evidence inspected. [Evidence](../security/evidence/R1_1B_RUNTIME_136_FINAL_2026-12-05.json). First verified joint runtime candidate, not full R1.1 closure. Next [provider and clock package](R1_1B_PROVIDER_CLOCK_2026-12-05.md).

@@ -160,7 +160,7 @@ jobs:
           print(f"R1: {len(generation_cases)} executed generation intent tests; required methods present.")
           service_cases = [c for p in files for c in ET.parse(p).getroot().iter("testcase")
                            if c.get("classname","") == "org.nasedka.app.RestoreBackupServiceTest"]
-          service_expected = set(["fullPortableRoundTripPreservesLinksAndReissuesGeneration","snapshotReservationBlocksConcurrentMutationAndWrongKindCannotConsume","inputValidationDoesNotAcquireOrMutateLiveData","candidateCopiesInputAndIgnoresImportedGeneration","failedStagingBlocksAccessAndPreservesEvidenceThenRetryArchivesIt","corruptLiveSnapshotFailsClosedAndRetainsFile"])
+          service_expected = set(["fullPortableRoundTripPreservesLinksAndReissuesGeneration","snapshotReservationBlocksConcurrentMutationAndWrongKindCannotConsume","inputValidationDoesNotAcquireOrMutateLiveData","candidateCopiesInputAndIgnoresImportedGeneration","failedStagingBlocksAccessAndPreservesEvidenceThenRetryArchivesIt","corruptLiveSnapshotFailsClosedAndRetainsFile","realContentProviderRoundTripUsesProductionDocumentService","staleDocumentSelectionCannotOverwriteProviderOrRestoreData","realProviderExportRejectsForeignThreadMutationDuringReservation"])
           assert len(service_cases) == len(service_expected)
           assert {c.get("name") for c in service_cases} == service_expected
           assert all(not any(c.find(t) is not None for t in ("failure","error","skipped")) for c in service_cases)
