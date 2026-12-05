@@ -65,6 +65,7 @@ public final class MainActivity extends Activity {
     private long exportingBatch = -1;
     private int farmPage = 0;
     private DataAccessCoordinator.Token pickerToken;
+    private int pickerRequest=-1;
     private DataAccessCoordinator.Token renderedView;
     private boolean resumed,pendingNavigation;
     private final android.os.Handler readiness=new android.os.Handler(android.os.Looper.getMainLooper());
@@ -1435,49 +1436,37 @@ public final class MainActivity extends Activity {
     }
 
     private void startFullBackup() {
-        pickerToken=NasedkaRuntime.token();
+        if(pickerRequest!=-1){NasedkaRuntime.tell(this);return;}
+        pickerToken=NasedkaRuntime.token();pickerRequest=REQUEST_FULL_BACKUP;
         Intent i=new Intent(Intent.ACTION_CREATE_DOCUMENT);
         i.addCategory(Intent.CATEGORY_OPENABLE);
         i.setType("application/json");
         i.putExtra(Intent.EXTRA_TITLE,"nasedka-full-backup.json");
         try { startActivityForResult(i,REQUEST_FULL_BACKUP); }
-        catch(ActivityNotFoundException e){toast("Нет приложения для сохранения файлов.");}
+        catch(ActivityNotFoundException e){pickerToken=null;pickerRequest=-1;toast("Нет приложения для сохранения файлов.");}
     }
 
     private void startFullRestore() {
-        pickerToken=NasedkaRuntime.token();
+        if(pickerRequest!=-1){NasedkaRuntime.tell(this);return;}
+        pickerToken=NasedkaRuntime.token();pickerRequest=REQUEST_FULL_RESTORE;
         Intent i=new Intent(Intent.ACTION_OPEN_DOCUMENT);
         i.addCategory(Intent.CATEGORY_OPENABLE);
         i.setType("*/*");
         try { startActivityForResult(i,REQUEST_FULL_RESTORE); }
-        catch(ActivityNotFoundException e){toast("Нет приложения для выбора файлов.");}
+        catch(ActivityNotFoundException e){pickerToken=null;pickerRequest=-1;toast("Нет приложения для выбора файлов.");}
     }
 
     private void exportStart(Batch b) {
-        pickerToken=NasedkaRuntime.token();
+        if(pickerRequest!=-1){NasedkaRuntime.tell(this);return;}
+        pickerToken=NasedkaRuntime.token();pickerRequest=REQUEST_EXPORT;
         exportingBatch=b.id;
         Intent i=new Intent(Intent.ACTION_CREATE_DOCUMENT);
         i.addCategory(Intent.CATEGORY_OPENABLE);
         i.setType("text/csv");
         i.putExtra(Intent.EXTRA_TITLE, "nasedka_" + b.id + ".csv");
-        try {startActivityForResult(i, REQUEST_EXPORT);} catch(ActivityNotFoundException e) {toast("Приложение для сохранения файлов не найдено.");}
+        try {startActivityForResult(i, REQUEST_EXPORT);} catch(ActivityNotFoundException e) {pickerToken=null;pickerRequest=-1;toast("Приложение для сохранения файлов не найдено.");}
     }
 
-    private static byte[] readBackup(android.content.Context c,Uri source)throws Exception{
-        try(java.io.InputStream in=c.getContentResolver().openInputStream(source)){
-            if(in==null)throw new java.io.IOException("Не удалось открыть файл.");
-            java.io.ByteArrayOutputStream out=new java.io.ByteArrayOutputStream();
-            byte[] buf=new byte[8192];int n;
-            while((n=in.read(buf))!=-1){if(out.size()+n>24*1024*1024)throw new java.io.IOException("Лимит 24 МБ.");out.write(buf,0,n);}
-            return out.toByteArray();
-        }
-    }
-    private void writeSelected(Uri uri,byte[] bytes)throws Exception{
-        try(java.io.OutputStream out=getContentResolver().openOutputStream(uri,"wt")){
-            if(out==null)throw new java.io.IOException("Не удалось открыть файл для записи.");
-            out.write(bytes);out.flush();
-        }
-    }
     private void workerError(Exception e){runOnUiThread(()->{
         if(isFinishing()||isDestroyed())return;
         render();new AlertDialog.Builder(this).setTitle("Операция не завершена")
@@ -1486,7 +1475,8 @@ public final class MainActivity extends Activity {
     @Override protected void onActivityResult(int requestCode,int resultCode,Intent data){
         super.onActivityResult(requestCode,resultCode,data);
         if(requestCode!=REQUEST_FULL_BACKUP&&requestCode!=REQUEST_FULL_RESTORE&&requestCode!=REQUEST_EXPORT)return;
-        final DataAccessCoordinator.Token token=pickerToken;pickerToken=null;
+        if(requestCode!=pickerRequest)return;
+        final DataAccessCoordinator.Token token=pickerToken;pickerToken=null;pickerRequest=-1;
         if(resultCode!=RESULT_OK||data==null||data.getData()==null)return;
         if(token==null){NasedkaRuntime.tell(this);return;}
         final Uri uri=data.getData();final long batch=exportingBatch;
@@ -1494,37 +1484,32 @@ public final class MainActivity extends Activity {
             new AlertDialog.Builder(this).setTitle("Заменить все записи?")
                 .setMessage("Выбранный файл заменит текущие данные. Перед продолжением обязательно сохраните полную резервную копию.")
                 .setNegativeButton("Отмена",null).setPositiveButton("Заменить",(d,w)->new Thread(()->{
-                    DataAccessCoordinator.Ticket ticket=null;
                     try{
-                        RestoreBackupService.Candidate candidate=RestoreBackupService.validateInput(readBackup(getApplicationContext(),uri));
-                        ticket=NasedkaRuntime.ACCESS.tryReserve(DataAccessCoordinator.Work.RESTORE,token);
-                        if(ticket==null)throw new java.io.IOException("Выбор файла устарел или данные заняты.");
-                        NasedkaRuntime.backup().restore(ticket,candidate);
+                        BackupDocuments.importBackup(getApplicationContext().getContentResolver(),uri,
+                                NasedkaRuntime.ACCESS,NasedkaRuntime.backup(),token);
                         runOnUiThread(()->{if(!isFinishing()&&!isDestroyed()){
                             tab=TAB_FARM;farmPage=0;selectedBatch=-1;render();toast("Данные восстановлены.");}});
                     }catch(Exception e){workerError(e);}
-                    finally{if(ticket!=null)NasedkaRuntime.ACCESS.cancel(ticket);NasedkaRuntime.requestReplan();}
+                    finally{NasedkaRuntime.requestReplan();}
                 },"nasedka-restore").start()).show();
             return;
         }
         new Thread(()->{
-            DataAccessCoordinator.Ticket ticket=null;
             try{
-                byte[] bytes;
                 if(requestCode==REQUEST_FULL_BACKUP){
-                    ticket=NasedkaRuntime.ACCESS.tryReserve(DataAccessCoordinator.Work.SNAPSHOT,token);
-                    if(ticket==null)throw new java.io.IOException("Выбор файла устарел или данные заняты.");
-                    bytes=NasedkaRuntime.backup().snapshot(ticket);
+                    BackupDocuments.exportBackup(getApplicationContext().getContentResolver(),uri,
+                            NasedkaRuntime.ACCESS,NasedkaRuntime.backup(),token);
                 }else{
+                    byte[] bytes;
                     try(DataAccessCoordinator.Lease lease=NasedkaRuntime.ACCESS.tryShort(token)){
                         if(lease==null)throw new java.io.IOException("Выбор партии устарел или данные заняты.");
                         bytes=CsvExport.capture(getApplicationContext(),batch);
                     }
+                    BackupDocuments.write(getApplicationContext().getContentResolver(),uri,bytes);
                 }
-                writeSelected(uri,bytes);
                 runOnUiThread(()->{if(!isFinishing()&&!isDestroyed())toast("Файл сохранён.");});
             }catch(Exception e){workerError(e);}
-            finally{if(ticket!=null)NasedkaRuntime.ACCESS.cancel(ticket);NasedkaRuntime.requestReplan();}
+            finally{NasedkaRuntime.requestReplan();}
         },"nasedka-export").start();
     }
 

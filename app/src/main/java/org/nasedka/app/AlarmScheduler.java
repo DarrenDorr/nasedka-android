@@ -98,11 +98,17 @@ public final class AlarmScheduler {
         if (!previous.isEmpty()) Prefs.get(app).edit().remove(SCHEDULED).apply();
     }
 
+    private static long normalizeWatermark(Context c,long now){
+        long raw=Prefs.get(c).getLong(LAST_DELIVERED,0),last=AlarmClockPolicy.normalize(raw,now);
+        if(raw!=last)Prefs.get(c).edit().putLong(LAST_DELIVERED,last).apply();
+        return last;
+    }
+
     /** Reconstructs missed/delayed events; shows only the newest actionable notifications. */
     public static void deliverTick(Context c, long expectedAt) {
         long now = System.currentTimeMillis();
         if (expectedAt <= 0 || expectedAt > now + 60_000) return;
-        long last = Prefs.get(c).getLong(LAST_DELIVERED, 0);
+        long last = normalizeWatermark(c,now);
         if (expectedAt <= last) return;
         long lower = Math.max(last, Math.max(expectedAt - 1000, now - 12L * 60L * 60L * 1000L));
         ArrayList<Reminder> due = new ArrayList<>();
@@ -136,9 +142,10 @@ public final class AlarmScheduler {
         if (alarm == null) return;
         removeLegacyAlarms(app, alarm);
         long now = System.currentTimeMillis();
+        long last=normalizeWatermark(app,now);
         long previousAt = Prefs.get(app).getLong(NEXT_AT, 0);
         if (previousAt > 0 && previousAt <= now
-                && previousAt > Prefs.get(app).getLong(LAST_DELIVERED, 0)) {
+                && previousAt > last) {
             // A delayed alarm may have been held by battery optimization.
             deliverTick(app, previousAt);
         }

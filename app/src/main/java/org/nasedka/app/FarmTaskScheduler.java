@@ -52,8 +52,9 @@ public final class FarmTaskScheduler {
         AlarmManager am=(AlarmManager)app.getSystemService(Context.ALARM_SERVICE);
         if(am==null)return;
         long now=System.currentTimeMillis();
+        long last=normalizeWatermark(app,now);
         long previous=Prefs.get(app).getLong(PREF_NEXT,0);
-        if(previous>0&&previous<=now&&previous>Prefs.get(app).getLong(PREF_LAST,0))
+        if(previous>0&&previous<=now&&previous>last)
             deliver(app,previous);
         am.cancel(intent(app,0));
         if(!Prefs.notifications(app)) {
@@ -80,10 +81,15 @@ public final class FarmTaskScheduler {
             Prefs.get(app).edit().putLong(PREF_NEXT,nearest).apply();
         }else Prefs.get(app).edit().remove(PREF_NEXT).apply();
     }
+    private static long normalizeWatermark(Context c,long now){
+        long raw=Prefs.get(c).getLong(PREF_LAST,0),last=AlarmClockPolicy.normalize(raw,now);
+        if(raw!=last)Prefs.get(c).edit().putLong(PREF_LAST,last).apply();
+        return last;
+    }
     public static void deliver(Context c,long expected) {
         long now=System.currentTimeMillis();
         if(expected<=0||expected>now+60000)return;
-        long last=Prefs.get(c).getLong(PREF_LAST,0);
+        long last=normalizeWatermark(c,now);
         if(expected<=last)return;
         if(Prefs.notifications(c)){
             int shown=0;
