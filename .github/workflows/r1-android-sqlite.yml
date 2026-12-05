@@ -146,7 +146,7 @@ jobs:
           print(f"R1: {len(storage_cases)} executed Android file storage tests; required methods present.")
           startup_cases = [c for p in files for c in ET.parse(p).getroot().iter("testcase")
                            if c.get("classname","") == "org.nasedka.app.RestoreStartupFilesTest"]
-          startup_expected = set(["freshStartupCreatesActualSchemasAndStableGeneration","historicalPartialPairPreservesExistingRows","establishedMissingDatabaseIsNotRecreated","orphanSidecarOrInitializationStageBlocksCreation","malformedJournalAndLegacyConflictPreserveEvidence","v2PendingRecoveredBeforeOpeningActualPair","corruptDatabaseIsPreservedAndPartnerNotCreated","legacyRemnantsWithoutMarkerRemainBlockedAndUntouched","actualV1PairMigratesWithoutLosingIdsAndLinks","mixedSchemaAfterFirstMigrationResumesSecond","historicalV1PartialPairMigratesAndCreatesMissingPartner","unexpectedPartnerSchemaBlocksBeforeFirstMigration","unknownSchemaVersionBlocksWithoutRecreation","legacyRollbackReceiptPermitsRestartAndRetainsSources","changedLegacyRemnantAfterReceiptBlocksStartup","receiptPublishedBeforeMarkerRemovalCanResume","missingPairWithReceiptCannotInitializeNewDatabase","orphanReceiptTempWithoutMarkerPreserved"])
+          startup_expected = set(["freshStartupCreatesActualSchemasAndStableGeneration","historicalPartialPairPreservesExistingRows","establishedMissingDatabaseIsNotRecreated","orphanSidecarOrInitializationStageBlocksCreation","malformedJournalAndLegacyConflictPreserveEvidence","v2PendingRecoveredBeforeOpeningActualPair","corruptDatabaseIsPreservedAndPartnerNotCreated","legacyRemnantsWithoutMarkerRemainBlockedAndUntouched","actualV1PairMigratesWithoutLosingIdsAndLinks","mixedSchemaAfterFirstMigrationResumesSecond","historicalV1PartialPairMigratesAndCreatesMissingPartner","unexpectedPartnerSchemaBlocksBeforeFirstMigration","unknownSchemaVersionBlocksWithoutRecreation","legacyRollbackReceiptPermitsRestartAndRetainsSources","changedLegacyRemnantAfterReceiptBlocksStartup","receiptPublishedBeforeMarkerRemovalCanResume","missingPairWithReceiptCannotInitializeNewDatabase","orphanReceiptTempWithoutMarkerPreserved","interruptedInitializationWithIntentArchivesStageAndResumes","initializationAfterPublishedRenameKeepsExistingFile","initializationArchiveCanResumeAfterPartialMove","initializationIntentCannotReplaceEstablishedMissingDatabase","unpublishedInitializationIntentIsPreservedWithoutGuessingStage"])
           assert len(startup_cases) == len(startup_expected)
           assert {c.get("name") for c in startup_cases} == startup_expected
           assert all(not any(c.find(t) is not None for t in ("failure","error","skipped")) for c in startup_cases)
@@ -160,14 +160,14 @@ jobs:
           print(f"R1: {len(generation_cases)} executed generation intent tests; required methods present.")
           service_cases = [c for p in files for c in ET.parse(p).getroot().iter("testcase")
                            if c.get("classname","") == "org.nasedka.app.RestoreBackupServiceTest"]
-          service_expected = set(["fullPortableRoundTripPreservesLinksAndReissuesGeneration","snapshotReservationBlocksConcurrentMutationAndWrongKindCannotConsume","inputValidationDoesNotAcquireOrMutateLiveData","candidateCopiesInputAndIgnoresImportedGeneration","failedStagingBlocksAccessAndPreservesEvidenceThenRetryArchivesIt"])
+          service_expected = set(["fullPortableRoundTripPreservesLinksAndReissuesGeneration","snapshotReservationBlocksConcurrentMutationAndWrongKindCannotConsume","inputValidationDoesNotAcquireOrMutateLiveData","candidateCopiesInputAndIgnoresImportedGeneration","failedStagingBlocksAccessAndPreservesEvidenceThenRetryArchivesIt","corruptLiveSnapshotFailsClosedAndRetainsFile"])
           assert len(service_cases) == len(service_expected)
           assert {c.get("name") for c in service_cases} == service_expected
           assert all(not any(c.find(t) is not None for t in ("failure","error","skipped")) for c in service_cases)
           print(f"R1: {len(service_cases)} executed coordinated backup service tests; required methods present.")
           runtime_cases = [c for p in files for c in ET.parse(p).getroot().iter("testcase")
                            if c.get("classname","") == "org.nasedka.app.RestoreRuntimeAccessTest"]
-          runtime_expected={"directLiveHelperAndPrefsAccessWithoutLeaseIsRejected","realApplicationStartupAdmitsBothHelpersUnderOneOperation"}
+          runtime_expected=set(["directLiveHelperAndPrefsAccessWithoutLeaseIsRejected","realApplicationStartupAdmitsBothHelpersUnderOneOperation","actualApplicationSnapshotUsesSharedCoordinatorAndPublicFormat","actualActivityBlocksDuringSnapshotThenRestoresNavigation","staleAndUnversionedDiagnosticReceiverCannotChangeWatermark","csvCaptureRequiresLeaseAndPreservesUtf8AndQuotedFields"])
           assert len(runtime_cases)==len(runtime_expected)
           assert {c.get("name") for c in runtime_cases}==runtime_expected
           assert all(not any(c.find(t) is not None for t in ("failure","error","skipped")) for c in runtime_cases)
@@ -226,5 +226,5 @@ jobs:
             ${{ runner.temp }}/r1-emulator.log
             ${{ runner.temp }}/r1-process-death/**
             ${{ runner.temp }}/r1-android-enospc/**
-          retention-days: 3
+          retention-days: 14
           if-no-files-found: warn

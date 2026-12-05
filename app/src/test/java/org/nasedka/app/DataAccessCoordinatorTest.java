@@ -213,4 +213,28 @@ public class DataAccessCoordinatorTest {
         assertNull(c.tryShort(token));assertTrue(c.cancel(t));
         try(DataAccessCoordinator.Lease l=c.tryShort(token)){assertNotNull(l);}
     }
+
+    @Test public void failedSnapshotVerificationBlocksUntilExclusiveRecovery(){
+        DataAccessCoordinator c=ready();DataAccessCoordinator.Token before;
+        try(DataAccessCoordinator.Lease l=c.tryShort()){before=l.capture();}
+        try(DataAccessCoordinator.Lease l=c.claim(c.tryReserve(DataAccessCoordinator.Work.SNAPSHOT))){
+            l.requireRecovery();assertNull(c.tryShort());
+        }
+        assertEquals(RECOVERY_REQUIRED,c.state());
+        assertNull(c.tryReserve(DataAccessCoordinator.Work.SNAPSHOT));
+        try(DataAccessCoordinator.Lease l=c.claim(c.tryReserve(RECOVERY))){l.finishVerified(OLD);}
+        assertNull(c.tryShort(before));
+        try(DataAccessCoordinator.Lease l=c.tryShort()){assertFalse(before.sameView(l.capture()));}
+    }
+    @Test public void samePersistentGenerationDoesNotPreserveViewAfterRollback(){
+        DataAccessCoordinator c=ready();DataAccessCoordinator.Token before;
+        try(DataAccessCoordinator.Lease l=c.tryShort()){before=l.capture();}
+        try(DataAccessCoordinator.Lease l=c.tryShort()){assertTrue(before.sameView(l.capture()));}
+        try(DataAccessCoordinator.Lease l=c.claim(c.tryReserve(DataAccessCoordinator.Work.RESTORE))){}
+        try(DataAccessCoordinator.Lease l=c.claim(c.tryReserve(RECOVERY))){l.finishVerified(OLD);}
+        try(DataAccessCoordinator.Lease l=c.tryShort()){
+            assertEquals(before.generation(),l.capture().generation());
+            assertFalse(before.sameView(l.capture()));
+        }
+    }
 }

@@ -71,7 +71,7 @@ jobs:
               "RestoreProtocolTest": ["successfulRestoreCommitsAllThreeAndClearsJournal","beforeAndAfterEveryRestoreBoundaryRecoversCorrectGeneration","repeatedInterruptionDuringRollbackIsRecoverable","settingsCommitFailureDoesNotCommitDatabases","pendingRestoreRejectsAnotherRestoreWithoutWriting","corruptJournalFailsClosed","missingRollbackCopiesRemainPending","corruptCommittedGenerationDoesNotCleanupOrRollback","committedCleanupFailureNeverRollsBack"],
               "RestoreGenerationAdmissionTest": ["stalePickerTokenCannotReserveWorkerAfterRestore","validPickerReservationAtomicallyBlocksOtherOperations","persistentActionLeasePreventsRestoreUntilRelease"],
               "RestoreStartupGateTest": ["freshInstallInitializesPairBeforeGeneration","oldPartialPairCanInitializeOnlyMissingFile","establishedPartialPairCannotCreateReplacement","orphanRestoreArtifactsBlockPartialInitialization","existingGenerationIsNotReissued","v2RecoveryPrecedesAnyGenerationRead","conflictingJournalsAndUnclassifiedLegacyRemnantsBlock","legacyRecoveryMustResolveMarkerAndClassifyRemnants","failedRecoveryOrValidationNeverPublishesReady","generationCommitFailureNeverPublishesReady","admissionRejectsBusyOrAlreadyReadyWithoutBackendCalls"],
-              "DataAccessCoordinatorTest": ["startupAndUnresolvedRecoveryBlockOrdinaryAccess","concurrentShortRejectsOtherThreadWithoutWaiting","reservationRaceAdmitsExactlyOneHeavyOperation","nestedShortIsLifoAndCannotUpgrade","foreignThreadCannotReleaseOrUseLease","ticketTransferredAndClaimedOnlyOnce","cancellationRestoresOnlyOriginalUnclaimedState","cancellationAndClaimRaceCannotReleaseActiveWork","shortAndSnapshotExceptionsReleaseButRestoreFailsClosed","workerOwnershipSurvivesInitiatingThreadExit","oldLeaseDoubleCloseCannotReleaseNewOperation","staleTokenRejectedAfterRestoreAndRollbackEvenWithSameUuid","tokenAdmissionIsAtomicAgainstRestoreReservation"],
+              "DataAccessCoordinatorTest": ["startupAndUnresolvedRecoveryBlockOrdinaryAccess","concurrentShortRejectsOtherThreadWithoutWaiting","reservationRaceAdmitsExactlyOneHeavyOperation","nestedShortIsLifoAndCannotUpgrade","foreignThreadCannotReleaseOrUseLease","ticketTransferredAndClaimedOnlyOnce","cancellationRestoresOnlyOriginalUnclaimedState","cancellationAndClaimRaceCannotReleaseActiveWork","shortAndSnapshotExceptionsReleaseButRestoreFailsClosed","workerOwnershipSurvivesInitiatingThreadExit","oldLeaseDoubleCloseCannotReleaseNewOperation","staleTokenRejectedAfterRestoreAndRollbackEvenWithSameUuid","tokenAdmissionIsAtomicAgainstRestoreReservation","failedSnapshotVerificationBlocksUntilExclusiveRecovery","samePersistentGenerationDoesNotPreserveViewAfterRollback"],
               "RestoreJournalTest": ["commitSurvivesReopenAndClearsOnlyTerminal","rollbackTerminalSurvivesReopen","wrongGenerationOrHashesCannotPublishOrClear","invalidTransitionsDoNotChangeJournal","damagedJournalIsNotTreatedAsMissing","orphanTemporaryDoesNotOverrideAuthoritativeJournal","oversizedOrNonRegularJournalFailsClosed","missingDirectoryIsNotAnEmptyJournal"],
           }
           for suite, names in required.items():
@@ -96,7 +96,7 @@ jobs:
         with:
           name: r1-enospc-evidence
           path: ${{ runner.temp }}/r1-enospc.log
-          retention-days: 3
+          retention-days: 14
           if-no-files-found: warn
       - name: Preserve R1 restore JVM reports
         if: always()
@@ -106,7 +106,7 @@ jobs:
           path: |
             app/build/test-results/testGithubDebugUnitTest/TEST-org.nasedka.app.Restore*Test.xml
             app/build/test-results/testGithubDebugUnitTest/TEST-org.nasedka.app.DataAccessCoordinatorTest.xml
-          retention-days: 3
+          retention-days: 14
           if-no-files-found: warn
       - name: Save GitHub APK for installation tests
         uses: actions/upload-artifact@v4

@@ -142,4 +142,15 @@ public class RestoreBackupServiceTest {
             assertEquals(retained,RestoreFileStorage.hash(it.next().resolve(RestoreFileStorage.INCOMING_INC)));assertFalse(it.hasNext());
         }
     }
+
+    @Test public void corruptLiveSnapshotFailsClosedAndRetainsFile()throws Exception{
+        Path live=root.resolve("incuba.db");
+        byte[] bad=new byte[4096];Arrays.fill(bad,(byte)0x5a);Files.write(live,bad);
+        DataAccessCoordinator.Token old=token();
+        try{snapshot();fail("Corrupt live database accepted");}catch(Exception expected){}
+        assertEquals(DataAccessCoordinator.State.RECOVERY_REQUIRED,coordinator.state());
+        assertNull(coordinator.tryShort());assertNull(coordinator.tryShort(old));
+        assertArrayEquals(bad,Files.readAllBytes(live));
+        assertFalse(Files.exists(previous));
+    }
 }

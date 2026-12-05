@@ -1,0 +1,39 @@
+{
+  "stage": "R1.1b-3d/3e runtime candidate attempt 1",
+  "tested_commit": "b1cf92d085c09a47ddb1c49763cf47a869ea2b09",
+  "gate": "HOLD_COMPILE_FAILURE",
+  "date": "2026-12-05",
+  "planned": 124,
+  "passed": 0,
+  "not_run": 124,
+  "build": {
+    "run": 47488877119,
+    "job": 145576787721,
+    "result": "FAIL",
+    "failed_step": "Test and build all three debug variants",
+    "jvm": "NOT_RUN",
+    "linux_enospc": "NOT_RUN"
+  },
+  "android": {
+    "run": 47488877136,
+    "job": 145576787839,
+    "result": "FAIL",
+    "failed_step": "Execute real Android SQLite tests",
+    "ordinary": "NOT_RUN",
+    "process_death": "NOT_RUN",
+    "android_enospc": "NOT_RUN",
+    "artifact": {
+      "id": 15919309004,
+      "size_bytes": 4091,
+      "github_digest": "sha256:bfba51f475a68f4c949c3d97447742f3165cbb463d21e02020ac98ab0cece42a",
+      "verified_archive": false
+    }
+  },
+  "compiler": {
+    "file": "app/src/main/java/org/nasedka/app/RemoteFeed.java",
+    "line": 94,
+    "task": ":app:compileGithubDebugJavaWithJavac",
+    "diagnostic": "unreported exception Exception; must be caught or declared to be thrown"
+  },
+  "verification": "Fetched both completed jobs and original job logs; same javac error. Android exact evidence gates failed due to absent execution, not failed scenarios. No JVM or Linux test artifacts listed. Android log artifact not independently downloaded. Previous 122/122 isolated baseline remains historical."
+}
