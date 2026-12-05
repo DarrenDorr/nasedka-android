@@ -16,9 +16,9 @@ public final class CsvExport {
     private static String quote(String s) { return "\"" + (s == null ? "" : s).replace("\"", "\"\"") + "\""; }
     private static String date(long t) { return Instant.ofEpochMilli(t).atZone(ZoneId.systemDefault()).format(FORMAT); }
 
-    public static void write(Context c, long batchId, Uri target) throws Exception {
-        try (Db db = new Db(c); OutputStream output = c.getContentResolver().openOutputStream(target)) {
-            if (output == null) throw new IllegalStateException("Не удалось открыть файл.");
+    static byte[] capture(Context c,long batchId)throws Exception{
+        NasedkaRuntime.require();
+        try(Db db=new Db(c)){
             Batch b = db.batch(batchId);
             if (b == null) throw new IllegalStateException("Закладка не найдена.");
             StringBuilder sb = new StringBuilder();
@@ -41,9 +41,10 @@ public final class CsvExport {
                 sb.append(quote(d[0])).append(';').append(quote(d[1])).append(';')
                         .append(quote(date(Long.parseLong(d[2])))).append("\r\n");
             }
+            java.io.ByteArrayOutputStream output=new java.io.ByteArrayOutputStream();
             output.write(new byte[]{(byte)0xEF,(byte)0xBB,(byte)0xBF});
             output.write(sb.toString().getBytes(StandardCharsets.UTF_8));
-            output.flush();
+            return output.toByteArray();
         }
     }
 }

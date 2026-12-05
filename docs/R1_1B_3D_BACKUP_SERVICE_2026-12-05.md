@@ -11,3 +11,6 @@ Five real Android tests:
 - failedStagingBlocksAccessAndPreservesEvidenceThenRetryArchivesIt
 
 Round-trip uses actual 14 tables, linked synthetic rows and settings, stale token, previous snapshot, generation. No actual SAF provider or Activity lifecycle exercised. Snapshot/restore service not wired; caller exclusivity is still an external prerequisite, no runtime coverage of A01–A13. Snapshot exceptions release lease per existing coordinator contract; production must distinguish integrity failures and invalidate READY if unresolved. Production startup and deferred routing, interrupted initialization, archive management, full concurrency/actual device remain open. No release/merge. 122 target checks (44 JVM, 69 ordinary Android, 7 actual process cases, 2 ENOSPC). Exact CI test gate extended. 
+
+## Verified service baseline
+122/122 PASS on f09bf3baa5a7bce1f1c94c9b277867ddee85bda9; [evidence](../security/evidence/R1_1B_3D_SERVICE_FINAL_2026-12-05.json). New joint runtime candidate [report](R1_1B_3D_RUNTIME_2026-12-05.md).

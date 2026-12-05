@@ -165,6 +165,12 @@ jobs:
           assert {c.get("name") for c in service_cases} == service_expected
           assert all(not any(c.find(t) is not None for t in ("failure","error","skipped")) for c in service_cases)
           print(f"R1: {len(service_cases)} executed coordinated backup service tests; required methods present.")
+          runtime_cases = [c for p in files for c in ET.parse(p).getroot().iter("testcase")
+                           if c.get("classname","") == "org.nasedka.app.RestoreRuntimeAccessTest"]
+          runtime_expected={"directLiveHelperAndPrefsAccessWithoutLeaseIsRejected","realApplicationStartupAdmitsBothHelpersUnderOneOperation"}
+          assert len(runtime_cases)==len(runtime_expected)
+          assert {c.get("name") for c in runtime_cases}==runtime_expected
+          assert all(not any(c.find(t) is not None for t in ("failure","error","skipped")) for c in runtime_cases)
           PY
       - name: Verify process death evidence (seven independent recoveries)
         if: always()
