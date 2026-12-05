@@ -50,7 +50,7 @@ public final class FarmScreens {
     }
     private TextView button(String label,boolean filled,Runnable action) {
         TextView item=Ui.button(activity,label,filled);
-        item.setOnClickListener(v->action.run());
+        item.setOnClickListener(NasedkaRuntime.click(activity, v->action.run()));
         return item;
     }
     private void add(LinearLayout parent,View view,int space) {
@@ -90,11 +90,11 @@ public final class FarmScreens {
         AlertDialog d=new AlertDialog.Builder(activity).setTitle(title).setView(scroll)
                 .setNegativeButton("Отмена",null)
                 .setPositiveButton(buttonText,null).create();
-        d.setOnShowListener(ignored->d.getButton(AlertDialog.BUTTON_POSITIVE)
-                .setOnClickListener(v->{
+        d.setOnShowListener(NasedkaRuntime.shown(activity, ignored->d.getButton(AlertDialog.BUTTON_POSITIVE)
+                .setOnClickListener(NasedkaRuntime.click(activity, v->{
                     try{callback.save();d.dismiss();refresh.run();}
                     catch(Exception e){fail(e);}
-                }));
+                }))));
         d.show();
     }
     private String read(EditText field){return field.getText().toString().trim();}
@@ -172,10 +172,10 @@ public final class FarmScreens {
         TextView subtitle=txt(data.desc,12,false);
         subtitle.setMaxLines(2);
         card.addView(subtitle);
-        card.setOnClickListener(v->{
+        card.setOnClickListener(NasedkaRuntime.click(activity, v->{
             if(data.page==0)back.run();
             else navigate.accept(data.page);
-        });
+        }));
         return card;
     }
 

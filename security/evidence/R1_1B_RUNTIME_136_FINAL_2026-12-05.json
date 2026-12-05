@@ -1,0 +1,117 @@
+{
+  "stage": "R1.1b joint runtime correction",
+  "tested_commit": "3934509138bbecbd6cc8ee04b0a33041961dc393",
+  "gate": "PASS_TESTED_RUNTIME_SCOPE",
+  "runs": {
+    "build": 47491834504,
+    "android": 47491834715
+  },
+  "jobs": {
+    "build": 145586113495,
+    "android": 145586113911
+  },
+  "archives": [
+    {
+      "id": 15921185677,
+      "bytes": 3452,
+      "sha256": "1b2f9d0ce2c99924998feb431781e21be756913a1882c61e9e282964e762440d"
+    },
+    {
+      "id": 15920781673,
+      "bytes": 247,
+      "sha256": "7f8b34eb4fc8286aa74fb678f18aee572766c0df9364ee95f9438502abbf5904"
+    },
+    {
+      "id": 15920594320,
+      "bytes": 14405,
+      "sha256": "59aeb8bba15d0a3782ec3c1bb0335d0dcd968bd7db32e168c4b8b82bf4d6b7df"
+    }
+  ],
+  "jvm": {
+    "DataAccessCoordinatorTest": 15,
+    "RestoreJournalTest": 8,
+    "RestoreGenerationAdmissionTest": 3,
+    "RestoreProtocolTest": 9,
+    "RestoreStartupGateTest": 11
+  },
+  "android": {
+    "RestoreFileStorageTest": 31,
+    "RestoreStartupFilesTest": 23,
+    "BackupReliabilityTest": 10,
+    "RestoreBackupServiceTest": 6,
+    "RestoreRuntimeAccessTest": 6,
+    "RestoreGenerationIntentTest": 5
+  },
+  "android_xml_sha256": "f26ce801c0a544772e177a203e9a9b441797292bb4bd4bb4f1ad829757ec712f",
+  "process_json_sha256": "0cc1fd298b4c8baa15cb1fc65a058cf505765ddcc22b47c5f56e0cab93f09ac7",
+  "process_cases": [
+    {
+      "name": "prepared",
+      "phase": "NONE",
+      "killed_pid": 4490,
+      "recovery_pid": 4527,
+      "outcome": "NO_PENDING",
+      "result": "PASS"
+    },
+    {
+      "name": "first-db",
+      "phase": "PENDING",
+      "killed_pid": 4559,
+      "recovery_pid": 4593,
+      "outcome": "OLD_GENERATION",
+      "result": "PASS"
+    },
+    {
+      "name": "settings",
+      "phase": "PENDING",
+      "killed_pid": 4625,
+      "recovery_pid": 4659,
+      "outcome": "OLD_GENERATION",
+      "result": "PASS"
+    },
+    {
+      "name": "committed",
+      "phase": "COMMITTED",
+      "killed_pid": 4690,
+      "recovery_pid": 4725,
+      "outcome": "NEW_GENERATION",
+      "result": "PASS"
+    },
+    {
+      "name": "rollback",
+      "phase": "PENDING",
+      "killed_pid": 4757,
+      "recovery_pid": 4791,
+      "outcome": "OLD_GENERATION",
+      "result": "PASS"
+    },
+    {
+      "name": "rolled-back-cleanup",
+      "phase": "ROLLED_BACK",
+      "killed_pid": 4824,
+      "recovery_pid": 4861,
+      "outcome": "OLD_GENERATION",
+      "result": "PASS"
+    },
+    {
+      "name": "ambiguous-settings",
+      "phase": "PENDING",
+      "killed_pid": 4893,
+      "recovery_pid": 4930,
+      "outcome": "OLD_GENERATION",
+      "result": "PASS"
+    }
+  ],
+  "enospc": {
+    "linux": "PASS",
+    "android": "PASS",
+    "witness": "ANDROID_ENOSPC_PASS 8388608 5012",
+    "witness_sha256": "d0a32b4905f712fb31c90b6c1830d63b57c42c79c9849091531504328d604dc5",
+    "mount_sha256": "873730229eaf5750b9295b903250ac636bb2d3d65b5d9f69761cf196d9c124cb",
+    "instrumentation_sha256": "efd908c7a47926be7db7553f05a54799b9afd7f2de54c194d1003eb654f25e13"
+  },
+  "total_passed": 136,
+  "failed": 0,
+  "not_run": 0,
+  "verification": "Downloaded three ZIPs and independently calculated SHA-256 matching GitHub; parsed all six XML reports (127 testcase nodes, no failure/error/skipped nodes); process JSON seven PASS cases with distinct recovery PIDs; Linux log and Android mount/witness inspected; both CI exact gates SUCCESS."
+}

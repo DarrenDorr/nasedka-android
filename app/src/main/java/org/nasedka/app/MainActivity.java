@@ -64,6 +64,19 @@ public final class MainActivity extends Activity {
     private long selectedBatch = -1;
     private long exportingBatch = -1;
     private int farmPage = 0;
+    private DataAccessCoordinator.Token pickerToken;
+    private int pickerRequest=-1;
+    private DataAccessCoordinator.Token renderedView;
+    private boolean resumed,pendingNavigation;
+    private final android.os.Handler readiness=new android.os.Handler(android.os.Looper.getMainLooper());
+    private final Runnable checkReady=new Runnable(){
+        @Override public void run(){
+            if(!resumed||isDestroyed())return;
+            DataAccessCoordinator.State state=NasedkaRuntime.ACCESS.state();
+            if(state==DataAccessCoordinator.State.READY||state==DataAccessCoordinator.State.RECOVERY_REQUIRED){render();return;}
+            readiness.postDelayed(this,400);
+        }
+    };
 
     @Override public void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
@@ -89,12 +102,13 @@ public final class MainActivity extends Activity {
         bottom.setBackgroundColor(Color.WHITE);
         root.addView(bottom, new LinearLayout.LayoutParams(-1, -2));
         if (savedInstanceState == null) {
-            fromIntent(getIntent());
+            pendingNavigation=true;
         } else {
             // Recreate navigation state after a non-rotation lifecycle restart.
             tab = savedInstanceState.getInt(STATE_TAB, TAB_FARM);
-            selectedBatch = savedInstanceState.getLong(STATE_BATCH, -1);
-            exportingBatch = savedInstanceState.getLong(STATE_EXPORT_BATCH, -1);
+            // Entity IDs and SAF selections are not restored without their process token.
+            selectedBatch = -1;
+            exportingBatch = -1;
             farmPage = savedInstanceState.getInt(STATE_FARM_PAGE, 0);
         }
         render();
@@ -120,22 +134,29 @@ public final class MainActivity extends Activity {
 
     @Override protected void onResume() {
         super.onResume();
-        AlarmScheduler.reschedule(this);
-        FarmTaskScheduler.reschedule(this);
-        if (body != null) render();
-        refreshRemote(false);
+        resumed=true;
+        NasedkaRuntime.requestReplan();
+        if(body!=null)render();
+        NasedkaRuntime.shortOperation(()->refreshRemote(false));
+    }
+    @Override protected void onPause(){
+        resumed=false;readiness.removeCallbacks(checkReady);super.onPause();
     }
 
     @Override protected void onNewIntent(Intent intent) {
         super.onNewIntent(intent);
-        setIntent(intent); fromIntent(intent); render();
+        setIntent(intent);pendingNavigation=true;render();
     }
 
     private void fromIntent(Intent intent) {
-        if (intent != null && intent.hasExtra("batch_id")) {
+        if(intent==null)return;
+        java.util.UUID generation=NasedkaRuntime.token().generation();
+        if (intent.hasExtra("batch_id")&&generation.equals(RestoreGenerationIntent.parse(intent,
+                RestoreGenerationIntent.Kind.BATCH_OPEN,Long.toString(intent.getLongExtra("batch_id",-1))))) {
             selectedBatch = intent.getLongExtra("batch_id", -1);
             tab = TAB_INCUBATION;
-        } else if(intent!=null && intent.hasExtra("farm_page")) {
+        } else if(intent.hasExtra("farm_page")&&generation.equals(RestoreGenerationIntent.parse(intent,
+                RestoreGenerationIntent.Kind.FARM_OPEN,Integer.toString(intent.getIntExtra("farm_page",-1))))) {
             selectedBatch=-1;
             tab=TAB_FARM;
             farmPage=intent.getIntExtra("farm_page",FarmScreens.TASKS);
@@ -164,7 +185,29 @@ public final class MainActivity extends Activity {
     }
 
     private void render() {
-        if (body == null) return;
+        if(body==null||isFinishing()||isDestroyed())return;
+        try(DataAccessCoordinator.Lease lease=NasedkaRuntime.ACCESS.tryShort()){
+            if(lease==null){
+                body.removeAllViews();bottom.removeAllViews();
+                title("Проверка данных","Доступ временно закрыт до безопасного завершения операции.");
+                TextView retry=Ui.button(this,"Повторить проверку",false);
+                retry.setOnClickListener(v->{NasedkaRuntime.retryStartup();render();});
+                body.addView(retry);
+                readiness.removeCallbacks(checkReady);
+                if(resumed&&NasedkaRuntime.ACCESS.state()!=DataAccessCoordinator.State.RECOVERY_REQUIRED)
+                    readiness.postDelayed(checkReady,400);
+                return;
+            }
+            DataAccessCoordinator.Token current=lease.capture();
+            if(renderedView!=null&&!renderedView.sameView(current)){
+                selectedBatch=-1;farmPage=0;tab=TAB_FARM;pickerToken=null;
+            }
+            renderedView=current;
+            if(pendingNavigation){pendingNavigation=false;fromIntent(getIntent());}
+            renderAdmitted();
+        }
+    }
+    private void renderAdmitted() {
         body.removeAllViews();
         bottom.removeAllViews();
         if (selectedBatch > 0 && tab == TAB_INCUBATION) showDetails();
@@ -189,7 +232,7 @@ public final class MainActivity extends Activity {
             item.setBackground(Ui.bg(selected ? 0xFFE9F5EB : Color.WHITE, 12, 0, 0, this));
             bottom.addView(item, new LinearLayout.LayoutParams(0, -2, 1));
             item.setClickable(true); item.setFocusable(true);
-            item.setOnClickListener(v -> { tab = index; selectedBatch = -1; farmPage=0; render(); });
+            item.setOnClickListener(NasedkaRuntime.click(this, v -> { tab = index; selectedBatch = -1; farmPage=0; render(); }));
         }
     }
 
@@ -200,7 +243,7 @@ public final class MainActivity extends Activity {
 
     private TextView button(String name, boolean filled, Runnable click) {
         TextView b = Ui.button(this, name, filled);
-        b.setOnClickListener(v -> click.run());
+        b.setOnClickListener(NasedkaRuntime.click(this, v -> click.run()));
         return b;
     }
 
@@ -496,18 +539,21 @@ public final class MainActivity extends Activity {
                 }
             }
             new AlertDialog.Builder(this).setMessage("Вернуть закладку в активные? Будущие напоминания снова появятся.")
-                    .setNegativeButton("Отмена", null).setPositiveButton("Возобновить", (dialog, which) -> {
+                    .setNegativeButton("Отмена", null).setPositiveButton("Возобновить",NasedkaRuntime.dialog(this,  (dialog, which) -> {
                         b.active = true; try (Db db = new Db(this)) { db.saveBatch(b); }
                         AlarmScheduler.reschedule(this); render();
-                    }).show();
+                    })).show();
         }), this, 8);
         Ui.addMargin(body, button("Удалить закладку и журнал", false, () -> {
             new AlertDialog.Builder(this).setTitle("Удалить без восстановления?")
                     .setMessage("Закладка, журнал и все выполненные задачи будут удалены с устройства.")
-                    .setNegativeButton("Отмена", null).setPositiveButton("Удалить", (dialog, which) -> {
+                    .setNegativeButton("Отмена", null).setPositiveButton("Удалить",NasedkaRuntime.dialog(this,  (dialog, which) -> {
+                        try(FarmDb farm=new FarmDb(this)){
+                            if(farm.incubatorTransferred(b.id)){toast("Закладка связана с поголовьем; удаление запрещено.");return;}
+                        }
                         try (Db db = new Db(this)) { db.deleteBatch(b.id); }
                         selectedBatch = -1; AlarmScheduler.reschedule(this); render();
-                    }).show();
+                    })).show();
         }), this, 8);
     }
 
@@ -569,14 +615,14 @@ public final class MainActivity extends Activity {
                         Notifications.dismiss(this,reminder.key);
                         AlarmScheduler.reschedule(this);
                     });
-                    mark.setOnClickListener(v->{
+                    mark.setOnClickListener(NasedkaRuntime.click(this, v->{
                         try(Db db=new Db(this)) {db.complete(reminder);}
                         day.markCompleted(reminder);
                         doneStatus.setText("✓ Выполнено");doneStatus.setTextColor(Ui.GREEN);
                         status.setText(dayLine(day));mark.setVisibility(View.GONE);
                         Notifications.dismiss(this,reminder.key);
                         AlarmScheduler.reschedule(this);
-                    });
+                    }));
                     Ui.addMargin(item,mark,this,4);
                 }
                 Ui.addMargin(details,item,this,7);
@@ -596,11 +642,11 @@ public final class MainActivity extends Activity {
             if(batch.active && current)Ui.addMargin(details,
                     button("Записать показания сейчас",false,()->record(batch)),this,6);
             card.addView(details);
-            indicator.setOnClickListener(v->{
+            indicator.setOnClickListener(NasedkaRuntime.click(this, v->{
                 boolean open=details.getVisibility()!=View.VISIBLE;
                 details.setVisibility(open?View.VISIBLE:View.GONE);
                 indicator.setText(open?"Свернуть ▴":"Подробнее ▾");
-            });
+            }));
             Ui.addMargin(content,card,this,9);
         }
         ScrollView scroll=new ScrollView(this);
@@ -784,11 +830,11 @@ public final class MainActivity extends Activity {
         Switch enabled = new Switch(this);
         enabled.setText("Планировать напоминания в приложении");
         enabled.setChecked(Prefs.notifications(this));
-        enabled.setOnCheckedChangeListener((buttonView, checked) -> {
+        enabled.setOnCheckedChangeListener(NasedkaRuntime.checked(this, (buttonView, checked) -> {
             Prefs.get(this).edit().putBoolean("notifications", checked).apply();
             AlarmScheduler.reschedule(this);
             FarmTaskScheduler.reschedule(this);
-        });
+        }));
         n.addView(enabled);
         Ui.addMargin(body, n, this, 12);
         section("Звук и экран уведомлений");
@@ -913,7 +959,7 @@ public final class MainActivity extends Activity {
         box.addView(field);
         AlertDialog d = new AlertDialog.Builder(this).setTitle(label).setView(box)
                 .setNegativeButton("Отмена", null).setPositiveButton("Сохранить", null).create();
-        d.setOnShowListener(dialog -> d.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v -> {
+        d.setOnShowListener(NasedkaRuntime.shown(this, dialog -> d.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(NasedkaRuntime.click(this, v -> {
             try {
                 List<LocalTime> times = Prefs.times(field.getText().toString());
                 ArrayList<String> values = new ArrayList<>();
@@ -923,7 +969,7 @@ public final class MainActivity extends Activity {
                 FarmTaskScheduler.reschedule(this);
                 d.dismiss(); render();
             } catch (IllegalArgumentException problem) { field.setError(problem.getMessage()); }
-        }));
+        }))));
         d.show();
     }
 
@@ -978,7 +1024,7 @@ public final class MainActivity extends Activity {
 
     @Override public void onRequestPermissionsResult(int requestCode, String[] permissions, int[] grantResults) {
         super.onRequestPermissionsResult(requestCode, permissions, grantResults);
-        if (requestCode == 100) { AlarmScheduler.reschedule(this); render(); }
+        if (requestCode == 100) { NasedkaRuntime.requestReplan();render(); }
     }
 
     private void askExactAlarm() {
@@ -1047,8 +1093,8 @@ public final class MainActivity extends Activity {
                 .setView(form)
                 .setNegativeButton("Отмена", null)
                 .setPositiveButton("Далее", null).create();
-        select.setOnShowListener(ignore -> select.getButton(AlertDialog.BUTTON_POSITIVE)
-                .setOnClickListener(view -> {
+        select.setOnShowListener(NasedkaRuntime.shown(this, ignore -> select.getButton(AlertDialog.BUTTON_POSITIVE)
+                .setOnClickListener(NasedkaRuntime.click(this, view -> {
                     boolean nesushka = type.getSelectedItemPosition() == 0;
                     String selected = nesushka ? capacity.getSelectedItem().toString()
                                                : custom.getText().toString().trim();
@@ -1059,7 +1105,7 @@ public final class MainActivity extends Activity {
                     }
                     select.dismiss();
                     showPreparationChecklist(new PreparationChoice(nesushka, selected));
-                }));
+                }))));
         select.show();
     }
 
@@ -1098,10 +1144,10 @@ public final class MainActivity extends Activity {
         AlertDialog dialog = new AlertDialog.Builder(this)
                 .setTitle("Подготовка · шаг 2 из 3")
                 .setView(scroll)
-                .setNegativeButton("Назад", (d, which) -> beginIncubatorPreparation())
+                .setNegativeButton("Назад",NasedkaRuntime.dialog(this,  (d, which) -> beginIncubatorPreparation()))
                 .setPositiveButton("К закладке", null).create();
-        dialog.setOnShowListener(ignore -> dialog.getButton(AlertDialog.BUTTON_POSITIVE)
-                .setOnClickListener(view -> {
+        dialog.setOnShowListener(NasedkaRuntime.shown(this, ignore -> dialog.getButton(AlertDialog.BUTTON_POSITIVE)
+                .setOnClickListener(NasedkaRuntime.click(this, view -> {
                     for (CheckBox checked : boxes) {
                         if (!checked.isChecked()) {
                             toast("Отметьте выполненные пункты. Незавершённую подготовку можно продолжить позже.");
@@ -1110,7 +1156,7 @@ public final class MainActivity extends Activity {
                     }
                     dialog.dismiss();
                     editBatch(null, choice);
-                }));
+                }))));
         dialog.show();
     }
 
@@ -1186,13 +1232,13 @@ public final class MainActivity extends Activity {
         TextView date = Ui.button(this, "", false);
         Runnable updateDate = () -> date.setText("Дата и время: " + start.get(Calendar.DAY_OF_MONTH) + "." + (start.get(Calendar.MONTH)+1) + "." + start.get(Calendar.YEAR) + "  " + String.format(Locale.getDefault(), "%02d:%02d", start.get(Calendar.HOUR_OF_DAY), start.get(Calendar.MINUTE)));
         updateDate.run();
-        date.setOnClickListener(v -> new DatePickerDialog(this, (picker, y, m, d) -> {
+        date.setOnClickListener(NasedkaRuntime.click(this, v -> new DatePickerDialog(this, (picker, y, m, d) -> {
             start.set(Calendar.YEAR, y); start.set(Calendar.MONTH, m); start.set(Calendar.DAY_OF_MONTH, d);
             new TimePickerDialog(this, (picker2, h, min) -> {
                 start.set(Calendar.HOUR_OF_DAY, h); start.set(Calendar.MINUTE, min); start.set(Calendar.SECOND, 0); start.set(Calendar.MILLISECOND, 0);
                 updateDate.run();
             }, start.get(Calendar.HOUR_OF_DAY), start.get(Calendar.MINUTE), true).show();
-        }, start.get(Calendar.YEAR), start.get(Calendar.MONTH), start.get(Calendar.DAY_OF_MONTH)).show());
+        }, start.get(Calendar.YEAR), start.get(Calendar.MONTH), start.get(Calendar.DAY_OF_MONTH)).show()));
         Ui.addMargin(form, date, this, 13);
         Ui.label(form, this, "Целевая температура, °C");
         EditText temp = Ui.field(this, "Введите по инструкции своего вида птицы", existing == null ? "" : String.valueOf(existing.targetTemp).replace('.', ','), true);
@@ -1224,7 +1270,7 @@ public final class MainActivity extends Activity {
                 .setTitle(existing == null && prepared != null ? "Подготовка · шаг 3 из 3" : (existing == null ? "Новая закладка" : "Изменить закладку"))
                 .setView(scroller)
                 .setNegativeButton("Отмена", null).setPositiveButton("Сохранить", null).create();
-        dialog.setOnShowListener(ignored -> dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v -> {
+        dialog.setOnShowListener(NasedkaRuntime.shown(this, ignored -> dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(NasedkaRuntime.click(this, v -> {
             try {
                 String n = name.getText().toString().trim();
                 if (n.isEmpty() || n.length() > 80) throw new IllegalArgumentException("Укажите название до 80 символов.");
@@ -1260,7 +1306,7 @@ public final class MainActivity extends Activity {
             } catch (IllegalArgumentException error) {
                 new AlertDialog.Builder(this).setMessage(error.getMessage() == null ? "Проверьте введённые числа." : error.getMessage()).setPositiveButton("Понятно", null).show();
             }
-        }));
+        }))));
         dialog.show();
     }
 
@@ -1278,7 +1324,7 @@ public final class MainActivity extends Activity {
         form.addView(note);
         AlertDialog d = new AlertDialog.Builder(this).setTitle("Записать наблюдение")
                 .setView(form).setNegativeButton("Отмена", null).setPositiveButton("Сохранить", null).create();
-        d.setOnShowListener(ignore -> d.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v -> {
+        d.setOnShowListener(NasedkaRuntime.shown(this, ignore -> d.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(NasedkaRuntime.click(this, v -> {
             try {
                 String ts=t.getText().toString().trim(), hs=h.getText().toString().trim(), n=note.getText().toString().trim();
                 Double temp=ts.isEmpty()?null:Double.parseDouble(ts.replace(',','.'));
@@ -1291,7 +1337,7 @@ public final class MainActivity extends Activity {
             } catch (IllegalArgumentException error) {
                 new AlertDialog.Builder(this).setMessage(error.getMessage() == null ? "Проверьте значения." : error.getMessage()).setPositiveButton("Понятно",null).show();
             }
-        }));
+        }))));
         d.show();
     }
 
@@ -1320,7 +1366,7 @@ public final class MainActivity extends Activity {
         AlertDialog d=new AlertDialog.Builder(this).setTitle("Овоскопирование")
                 .setView(scroller).setNegativeButton("Отмена",null)
                 .setPositiveButton("Сохранить",null).create();
-        d.setOnShowListener(ignored->d.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v->{
+        d.setOnShowListener(NasedkaRuntime.shown(this, ignored->d.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(NasedkaRuntime.click(this, v->{
             try{
                 String report=IncubationRecords.candling(batch.eggs,
                         Integer.parseInt(inspected.getText().toString().trim()),
@@ -1336,7 +1382,7 @@ public final class MainActivity extends Activity {
                         error.getMessage()==null?"Проверьте введённые числа.":error.getMessage())
                         .setPositiveButton("Понятно",null).show();
             }
-        }));
+        }))));
         d.show();
     }
 
@@ -1367,7 +1413,7 @@ public final class MainActivity extends Activity {
                 .setMessage("Новые напоминания будут остановлены. Итоги сохранятся в журнале.")
                 .setView(scroller).setNegativeButton("Отмена",null)
                 .setPositiveButton("Завершить",null).create();
-        d.setOnShowListener(ignore->d.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v->{
+        d.setOnShowListener(NasedkaRuntime.shown(this, ignore->d.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(NasedkaRuntime.click(this, v->{
             try {
                 int n=Integer.parseInt(hatched.getText().toString().trim());
                 Integer a=optionalCount(clear),e=optionalCount(dead),o=optionalCount(other);
@@ -1380,7 +1426,7 @@ public final class MainActivity extends Activity {
                         "Проверьте введённые числа.":error.getMessage())
                         .setPositiveButton("Понятно",null).show();
             }
-        }));
+        }))));
         d.show();
     }
 
@@ -1390,83 +1436,83 @@ public final class MainActivity extends Activity {
     }
 
     private void startFullBackup() {
+        if(pickerRequest!=-1){NasedkaRuntime.tell(this);return;}
+        pickerToken=NasedkaRuntime.token();pickerRequest=REQUEST_FULL_BACKUP;
         Intent i=new Intent(Intent.ACTION_CREATE_DOCUMENT);
         i.addCategory(Intent.CATEGORY_OPENABLE);
         i.setType("application/json");
         i.putExtra(Intent.EXTRA_TITLE,"nasedka-full-backup.json");
         try { startActivityForResult(i,REQUEST_FULL_BACKUP); }
-        catch(ActivityNotFoundException e){toast("Нет приложения для сохранения файлов.");}
+        catch(ActivityNotFoundException e){pickerToken=null;pickerRequest=-1;toast("Нет приложения для сохранения файлов.");}
     }
 
     private void startFullRestore() {
+        if(pickerRequest!=-1){NasedkaRuntime.tell(this);return;}
+        pickerToken=NasedkaRuntime.token();pickerRequest=REQUEST_FULL_RESTORE;
         Intent i=new Intent(Intent.ACTION_OPEN_DOCUMENT);
         i.addCategory(Intent.CATEGORY_OPENABLE);
         i.setType("*/*");
         try { startActivityForResult(i,REQUEST_FULL_RESTORE); }
-        catch(ActivityNotFoundException e){toast("Нет приложения для выбора файлов.");}
+        catch(ActivityNotFoundException e){pickerToken=null;pickerRequest=-1;toast("Нет приложения для выбора файлов.");}
     }
 
     private void exportStart(Batch b) {
+        if(pickerRequest!=-1){NasedkaRuntime.tell(this);return;}
+        pickerToken=NasedkaRuntime.token();pickerRequest=REQUEST_EXPORT;
         exportingBatch=b.id;
         Intent i=new Intent(Intent.ACTION_CREATE_DOCUMENT);
         i.addCategory(Intent.CATEGORY_OPENABLE);
         i.setType("text/csv");
         i.putExtra(Intent.EXTRA_TITLE, "nasedka_" + b.id + ".csv");
-        try {startActivityForResult(i, REQUEST_EXPORT);} catch(ActivityNotFoundException e) {toast("Приложение для сохранения файлов не найдено.");}
+        try {startActivityForResult(i, REQUEST_EXPORT);} catch(ActivityNotFoundException e) {pickerToken=null;pickerRequest=-1;toast("Приложение для сохранения файлов не найдено.");}
     }
 
-    @Override protected void onActivityResult(int requestCode, int resultCode, Intent data) {
-        super.onActivityResult(requestCode, resultCode, data);
-        if (resultCode==RESULT_OK && data!=null && data.getData()!=null
-                && requestCode==REQUEST_FULL_BACKUP) {
-            Uri destination=data.getData();
-            new Thread(()->{
-                try {
-                    BackupStore.export(getApplicationContext(),destination);
-                    runOnUiThread(()->toast("Полная резервная копия сохранена."));
-                }catch(Exception error){
-                    runOnUiThread(()->new AlertDialog.Builder(this).setTitle("Ошибка экспорта")
-                            .setMessage(error.getMessage()).setPositiveButton("Понятно",null).show());
-                }
-            },"nasedka-backup-export").start();
-            return;
-        }
-        if (resultCode==RESULT_OK && data!=null && data.getData()!=null
-                && requestCode==REQUEST_FULL_RESTORE) {
-            Uri source=data.getData();
+    private void workerError(Exception e){runOnUiThread(()->{
+        if(isFinishing()||isDestroyed())return;
+        render();new AlertDialog.Builder(this).setTitle("Операция не завершена")
+                .setMessage(e.getMessage()).setPositiveButton("Понятно",null).show();
+    });}
+    @Override protected void onActivityResult(int requestCode,int resultCode,Intent data){
+        super.onActivityResult(requestCode,resultCode,data);
+        if(requestCode!=REQUEST_FULL_BACKUP&&requestCode!=REQUEST_FULL_RESTORE&&requestCode!=REQUEST_EXPORT)return;
+        if(requestCode!=pickerRequest)return;
+        final DataAccessCoordinator.Token token=pickerToken;pickerToken=null;pickerRequest=-1;
+        if(resultCode!=RESULT_OK||data==null||data.getData()==null)return;
+        if(token==null){NasedkaRuntime.tell(this);return;}
+        final Uri uri=data.getData();final long batch=exportingBatch;
+        if(requestCode==REQUEST_FULL_RESTORE){
             new AlertDialog.Builder(this).setTitle("Заменить все записи?")
-                    .setMessage("Выбранный файл заменит текущие инкубации, дневники, "
-                            + "поголовье, корма, финансы, задачи и часы напоминаний. "
-                            + "Перед продолжением обязательно сохраните полную резервную "
-                            + "копию текущих данных. Восстановить сейчас?")
-                    .setNegativeButton("Отмена",null)
-                    .setPositiveButton("Заменить", (dlg,which)->{
-                        new Thread(()->{
-                            try {
-                                BackupStore.restore(getApplicationContext(),source);
-                                runOnUiThread(()->{
-                                    AlarmScheduler.reschedule(this);
-                                    FarmTaskScheduler.reschedule(this);
-                                    tab=TAB_FARM;farmPage=0;selectedBatch=-1;
-                                    render();toast("Данные восстановлены. Проверьте записи и уведомления.");
-                                });
-                            }catch(Exception error) {
-                                runOnUiThread(()->new AlertDialog.Builder(this)
-                                        .setTitle("Восстановление не завершено")
-                                        .setMessage(error.getMessage())
-                                        .setPositiveButton("Понятно",null).show());
-                            }
-                        },"nasedka-backup-restore").start();
-                    }).show();
+                .setMessage("Выбранный файл заменит текущие данные. Перед продолжением обязательно сохраните полную резервную копию.")
+                .setNegativeButton("Отмена",null).setPositiveButton("Заменить",(d,w)->new Thread(()->{
+                    try{
+                        BackupDocuments.importBackup(getApplicationContext().getContentResolver(),uri,
+                                NasedkaRuntime.ACCESS,NasedkaRuntime.backup(),token);
+                        runOnUiThread(()->{if(!isFinishing()&&!isDestroyed()){
+                            tab=TAB_FARM;farmPage=0;selectedBatch=-1;render();toast("Данные восстановлены.");}});
+                    }catch(Exception e){workerError(e);}
+                    finally{NasedkaRuntime.requestReplan();}
+                },"nasedka-restore").start()).show();
             return;
         }
-        if (requestCode==REQUEST_EXPORT && resultCode==RESULT_OK && data!=null && data.getData()!=null) {
-            try {
-                CsvExport.write(this, exportingBatch, data.getData());
-                toast("CSV сохранён.");
-            } catch (Exception e) {new AlertDialog.Builder(this).setMessage("Ошибка сохранения: " + e.getMessage()).setPositiveButton("Понятно",null).show();}
-        }
+        new Thread(()->{
+            try{
+                if(requestCode==REQUEST_FULL_BACKUP){
+                    BackupDocuments.exportBackup(getApplicationContext().getContentResolver(),uri,
+                            NasedkaRuntime.ACCESS,NasedkaRuntime.backup(),token);
+                }else{
+                    byte[] bytes;
+                    try(DataAccessCoordinator.Lease lease=NasedkaRuntime.ACCESS.tryShort(token)){
+                        if(lease==null)throw new java.io.IOException("Выбор партии устарел или данные заняты.");
+                        bytes=CsvExport.capture(getApplicationContext(),batch);
+                    }
+                    BackupDocuments.write(getApplicationContext().getContentResolver(),uri,bytes);
+                }
+                runOnUiThread(()->{if(!isFinishing()&&!isDestroyed())toast("Файл сохранён.");});
+            }catch(Exception e){workerError(e);}
+            finally{NasedkaRuntime.requestReplan();}
+        },"nasedka-export").start();
     }
+
 
     private void toast(String message) {Toast.makeText(this, message, Toast.LENGTH_LONG).show();}
 }

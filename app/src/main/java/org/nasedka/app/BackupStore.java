@@ -17,13 +17,7 @@ import java.util.HashMap;
 import java.util.Iterator;
 import java.util.Map;
 
-/**
- * User-controlled full, local-only JSON backup. Import is built in two staging
- * databases before switching files. A persistent marker and old DB copies enable
- * rollback on process death during the two-file swap.
- *
- * This is NOT a cloud backup. No third-party libraries, services or secrets.
- */
+/** Portable backup schema, validation and population. Live I/O belongs to RestoreBackupService. */
 public final class BackupStore {
     private BackupStore() {}
     public static final String FORMAT="nasedka-offline-full";
@@ -33,35 +27,6 @@ public final class BackupStore {
     public static final String[] FARM={
             "flock","flock_moves","feeds","feed_moves","finances","nests",
             "nest_notes","egg_harvest","farm_tasks","incubator_transfers","flock_notes"};
-    private static final int MAX_FILE=24*1024*1024;
-    private static final String STAGE_INC="incuba_restore_stage.db";
-    private static final String STAGE_FARM="farm_restore_stage.db";
-    private static final String MARKER=".nasedka_restore_pending";
-
-    private static File file(Context c,String name){return c.getDatabasePath(name);}
-    private static void delete(File f) {if(f.exists()&&!f.delete())throw new IllegalStateException(
-            "Не удалось удалить временный файл "+f.getName());}
-    private static void rename(File from,File to) {
-        if(!from.renameTo(to))throw new IllegalStateException("Не удалось переместить "+from.getName());
-    }
-    /**
-     * After a successful WAL checkpoint and closed database handles, no nonempty
-     * sidecar may be left beside a file that will be replaced. Otherwise a stale
-     * WAL could be replayed against a restored database.
-     */
-    private static void cleanSidecars(File base) {
-        File wal=new File(base.getPath()+"-wal");
-        File journal=new File(base.getPath()+"-journal");
-        if((wal.exists()&&wal.length()>0)||(journal.exists()&&journal.length()>0))
-            throw new IllegalStateException("База ещё содержит журнал записи. Повторите операцию позже.");
-        delete(wal);delete(new File(base.getPath()+"-shm"));delete(journal);
-    }
-    private static void checkpoint(SQLiteDatabase db) {
-        try(Cursor c=db.rawQuery("PRAGMA wal_checkpoint(TRUNCATE)",null)){
-            if(c.moveToFirst()&&c.getInt(0)!=0)
-                throw new IllegalStateException("Данные базы сейчас используются. Повторите позже.");
-        }
-    }
     private static JSONArray data(SQLiteDatabase db,String table) throws Exception {
         JSONArray rows=new JSONArray();
         try(Cursor c=db.rawQuery("SELECT * FROM "+table,null)){
@@ -86,49 +51,6 @@ public final class BackupStore {
         JSONObject out=new JSONObject();
         for(String table:tables)out.put(table,data(db,table));
         return out;
-    }
-    private static JSONObject settings(Context c) throws Exception {
-        return new JSONObject().put("checks",Prefs.checks(c))
-                .put("turns",Prefs.turns(c)).put("sprays",Prefs.sprays(c))
-                .put("nest_checks",Prefs.nestChecks(c))
-                .put("notifications",Prefs.notifications(c));
-    }
-    private static byte[] snapshot(Context c) throws Exception {
-        JSONObject root=new JSONObject();
-        root.put("format",FORMAT);root.put("version",VERSION);
-        root.put("created",System.currentTimeMillis());
-        try(Db inc=new Db(c);FarmDb farm=new FarmDb(c)){
-            SQLiteDatabase i=inc.getReadableDatabase(),f=farm.getReadableDatabase();
-            checkpoint(i);checkpoint(f);
-            root.put("incuba_version",i.getVersion());root.put("farm_version",f.getVersion());
-            root.put("incubation",all(i,INCUBATION));
-            root.put("farm",all(f,FARM));
-        }
-        root.put("settings",settings(c));
-        byte[] out=root.toString().getBytes(StandardCharsets.UTF_8);
-        if(out.length>MAX_FILE)throw new IllegalStateException(
-                "Резервная копия слишком большая для этого формата (лимит 24 МБ).");
-        return out;
-    }
-    public static void export(Context c,Uri target) throws Exception {
-        byte[] bytes=snapshot(c);
-        try(OutputStream out=c.getContentResolver().openOutputStream(target,"wt")){
-            if(out==null)throw new IllegalStateException("Не удалось открыть файл для записи.");
-            out.write(bytes);out.flush();
-        }
-    }
-    private static byte[] read(Context c,Uri source) throws Exception {
-        try(InputStream in=c.getContentResolver().openInputStream(source)){
-            if(in==null)throw new IllegalStateException("Не удалось открыть резервную копию.");
-            ByteArrayOutputStream out=new ByteArrayOutputStream();
-            byte[] chunk=new byte[8192];int n;
-            while((n=in.read(chunk))!=-1){
-                if(out.size()+n>MAX_FILE)throw new IllegalArgumentException(
-                        "Размер резервной копии превышает 24 МБ.");
-                out.write(chunk,0,n);
-            }
-            return out.toByteArray();
-        }
     }
     private static String string(JSONObject o,String key,int max) throws Exception {
         Object value=o.get(key);
@@ -271,107 +193,6 @@ public final class BackupStore {
                     if(!b.moveToFirst())
                         throw new IllegalArgumentException("Неверная связь вывода с поголовьем.");
                 }
-            }
-        }
-    }
-    private static void prepareStage(Context c,String dbName,JSONObject data,String[] tables,
-                                     boolean incubation,int version) throws Exception {
-        File staged=file(c,dbName);delete(staged);
-        try(SQLiteDatabase db=SQLiteDatabase.openOrCreateDatabase(staged,null)) {
-            if(incubation)new Db(c).onCreate(db);else new FarmDb(c).onCreate(db);
-            populate(db,data,tables,version);
-        }
-    }
-    /**
-     * Called from Application.onCreate before any database helpers. On interrupted
-     * restore rolls back from private copies. Does not silently create new databases.
-     */
-    public static synchronized void recover(Context c) {
-        File marker=file(c,MARKER);
-        if(!marker.exists())return;
-        for(String name:new String[]{"incuba.db",FarmDb.NAME}) {
-            File current=file(c,name),old=file(c,name+".pre_restore.bak");
-            if(old.exists()){
-                // The replacement database could have left sidecars, which must
-                // never be reattached to the original recovered file.
-                delete(new File(current.getPath()+"-wal"));
-                delete(new File(current.getPath()+"-shm"));
-                delete(new File(current.getPath()+"-journal"));
-                delete(current);
-                rename(old,current);
-            }
-        }
-        delete(file(c,STAGE_INC));delete(file(c,STAGE_FARM));
-        delete(marker);
-    }
-    private static void switchBoth(Context c) throws Exception {
-        File inc=file(c,"incuba.db"),farm=file(c,FarmDb.NAME);
-        File oldInc=file(c,"incuba.db.pre_restore.bak");
-        File oldFarm=file(c,FarmDb.NAME+".pre_restore.bak");
-        File pending=file(c,MARKER);
-        if(pending.exists())throw new IllegalStateException("Незавершённое восстановление; перезапустите приложение.");
-        delete(oldInc);delete(oldFarm);
-        // The exporter ran checkpoint(TRUNCATE) and closed both helpers.
-        // Refuse replacement if a concurrent receiver has written to either DB.
-        cleanSidecars(inc);cleanSidecars(farm);
-        try(FileOutputStream marker=new FileOutputStream(pending)) {
-            marker.write("rollback_if_interrupted".getBytes(StandardCharsets.UTF_8));
-            marker.getFD().sync();
-        }
-        try{
-            if(!inc.exists()||!farm.exists())
-                throw new IllegalStateException("Исходные базы не найдены.");
-            rename(inc,oldInc);rename(farm,oldFarm);
-            rename(file(c,STAGE_INC),inc);rename(file(c,STAGE_FARM),farm);
-            // New databases are in place. Remove pending marker before deleting rollback copies.
-            delete(pending);
-            delete(oldInc);delete(oldFarm);
-        }catch(Exception e){
-            recover(c);
-            throw e;
-        }
-    }
-    public static synchronized void restore(Context c,Uri selected) throws Exception {
-        if(file(c,MARKER).exists())
-            throw new IllegalStateException("Незавершённое восстановление; перезапустите приложение.");
-        byte[] bytes=read(c,selected);
-        JSONObject root=new JSONObject(new String(bytes,StandardCharsets.UTF_8));
-        validate(root);
-        // Persist a private rollback snapshot before changing any database.
-        byte[] previous=snapshot(c);
-        File rollback=new File(c.getFilesDir(),"nasedka_before_last_restore.json");
-        try(FileOutputStream out=new FileOutputStream(rollback)){
-            out.write(previous);out.getFD().sync();
-        }
-        File stagedInc=file(c,STAGE_INC),stagedFarm=file(c,STAGE_FARM);
-        try{
-            prepareStage(c,STAGE_INC,root.getJSONObject("incubation"),INCUBATION,true,2);
-            prepareStage(c,STAGE_FARM,root.getJSONObject("farm"),FARM,false,2);
-            try(SQLiteDatabase i=SQLiteDatabase.openDatabase(stagedInc.getPath(),null,
-                    SQLiteDatabase.OPEN_READONLY);
-                SQLiteDatabase f=SQLiteDatabase.openDatabase(stagedFarm.getPath(),null,
-                    SQLiteDatabase.OPEN_READONLY)){
-                relations(i,f);
-            }
-            long enough=stagedInc.length()+stagedFarm.length()+1024*1024;
-            if(stagedInc.getUsableSpace()<enough)
-                throw new IllegalStateException("Недостаточно места для безопасного восстановления.");
-            switchBoth(c);
-            JSONObject p=root.getJSONObject("settings");
-            Prefs.get(c).edit()
-                    .putString("checks",p.getString("checks"))
-                    .putString("turns",p.getString("turns"))
-                    .putString("sprays",p.getString("sprays"))
-                    .putString("nest_checks",p.optString("nest_checks","09:00"))
-                    .putBoolean("notifications",p.getBoolean("notifications"))
-                    .remove("next_alarm_at").remove("last_delivered_alarm_at")
-                    .remove("farm_task_next").remove("farm_task_delivered_at")
-                    .commit();
-        }finally{
-            // Never delete an interrupted restore marker; Application startup
-            // will recover original copies before re-opening the databases.
-            if(!file(c,MARKER).exists()){
-                delete(stagedInc);delete(stagedFarm);
             }
         }
     }

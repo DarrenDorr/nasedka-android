@@ -91,8 +91,10 @@ public final class RemoteFeed {
                     }
                 }
                 Release parsed=new Release(tag,body,page,apk,digest);
-                Prefs.get(c).edit().putString("github_release",parsed.toJson().toString())
-                        .putLong("github_checked",System.currentTimeMillis()).apply();
+                String serialized=parsed.toJson().toString();
+                if(!NasedkaRuntime.shortOperation(()->Prefs.get(c).edit().putString("github_release",serialized)
+                        .putLong("github_checked",System.currentTimeMillis()).apply()))
+                    throw new IllegalStateException("Data busy");
                 result="Проверка завершена.";
             } catch(Exception failure) {result="Не удалось проверить выпуск. Проверьте интернет и наличие опубликованных Releases.";}
             final String message=result;
@@ -112,8 +114,9 @@ public final class RemoteFeed {
                 JSONObject data=readObject("https://raw.githubusercontent.com/"+slug+"/main/content/news.json",128*1024);
                 List<News> items=parseNews(data);
                 if(items.isEmpty())throw new IllegalArgumentException("Empty news");
-                Prefs.get(c).edit().putString("news_cache",data.toString())
-                        .putLong("news_checked",System.currentTimeMillis()).apply();
+                if(!NasedkaRuntime.shortOperation(()->Prefs.get(c).edit().putString("news_cache",data.toString())
+                        .putLong("news_checked",System.currentTimeMillis()).apply()))
+                    throw new IllegalStateException("Data busy");
                 result="Новости обновлены.";
             }catch(Exception e){result="Не удалось загрузить новости. Доступна сохранённая версия.";}
             String message=result;

@@ -1,0 +1,94 @@
+{
+  "stage": "R1.1b-3c-2b-2a migration",
+  "tested_commit": "957e19ab7f29340ec35e96d4874f91c54aa5f047",
+  "gate": "PASS_CI_LOG_VERIFIED_ISOLATED_SCOPE",
+  "verification_date": "2026-12-05",
+  "build": {
+    "run": 45565196483,
+    "job": 139038166169,
+    "result": "PASS",
+    "jvm": {
+      "counts": {
+        "RestoreProtocolTest": 9,
+        "RestoreStartupGateTest": 11,
+        "DataAccessCoordinatorTest": 13,
+        "RestoreJournalTest": 8
+      },
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0,
+      "source": "exact CI XML gate stdout"
+    },
+    "linux_enospc": "PASS"
+  },
+  "android": {
+    "run": 45565196265,
+    "job": 139038165788,
+    "result": "PASS",
+    "api": 35,
+    "counts": {
+      "BackupReliabilityTest": 10,
+      "RestoreFileStorageTest": 30,
+      "RestoreStartupFilesTest": 13
+    },
+    "cases": [
+      {
+        "name": "prepared",
+        "phase": "NONE",
+        "killed_pid": 4147,
+        "recovery_pid": 4202,
+        "outcome": "NO_PENDING",
+        "result": "PASS"
+      },
+      {
+        "name": "first-db",
+        "phase": "PENDING",
+        "killed_pid": 4279,
+        "recovery_pid": 4315,
+        "outcome": "OLD_GENERATION",
+        "result": "PASS"
+      },
+      {
+        "name": "settings",
+        "phase": "PENDING",
+        "killed_pid": 4346,
+        "recovery_pid": 4387,
+        "outcome": "OLD_GENERATION",
+        "result": "PASS"
+      },
+      {
+        "name": "committed",
+        "phase": "COMMITTED",
+        "killed_pid": 4427,
+        "recovery_pid": 4475,
+        "outcome": "NEW_GENERATION",
+        "result": "PASS"
+      },
+      {
+        "name": "rollback",
+        "phase": "PENDING",
+        "killed_pid": 4529,
+        "recovery_pid": 4582,
+        "outcome": "OLD_GENERATION",
+        "result": "PASS"
+      },
+      {
+        "name": "rolled-back-cleanup",
+        "phase": "ROLLED_BACK",
+        "killed_pid": 4616,
+        "recovery_pid": 4654,
+        "outcome": "OLD_GENERATION",
+        "result": "PASS"
+      }
+    ],
+    "android_enospc": "PASS",
+    "source": "job stdout; exact test, process and ENOSPC gates SUCCESS"
+  },
+  "total_passed": 102,
+  "verification": "Both jobs SUCCESS, fetched logs with exact method gates and independent PIDs. Three short-retention evidence archives absent from artifact listing on 2026-12-05; NOT independently downloaded, no archive digest asserted. Only build APK artifacts remain. CI gate PASS, not archive re-verification.",
+  "limitations": [
+    "No archival APK upgrade proof",
+    "No Application wiring",
+    "No hardware power-loss proof"
+  ]
+}

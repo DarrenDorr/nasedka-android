@@ -30,7 +30,7 @@ public final class FarmTaskScheduler {
 
     private static PendingIntent intent(Context c,long time) {
         Intent i=new Intent(c,Receiver.class);
-        i.setAction(ACTION);i.setData(Uri.parse("nasedka://farm/tasks/tick"));
+        i.setAction(ACTION);NasedkaRuntime.stamp(i,RestoreGenerationIntent.Kind.FARM_TICK,"rolling");
         i.putExtra("at",time);
         return PendingIntent.getBroadcast(c,92,i,PendingIntent.FLAG_UPDATE_CURRENT|
                 PendingIntent.FLAG_IMMUTABLE);
@@ -47,13 +47,14 @@ public final class FarmTaskScheduler {
         return output;
     }
 
-    public static synchronized void reschedule(Context c) {
+    public static void reschedule(Context c) {
         Context app=c.getApplicationContext();
         AlarmManager am=(AlarmManager)app.getSystemService(Context.ALARM_SERVICE);
         if(am==null)return;
         long now=System.currentTimeMillis();
+        long last=normalizeWatermark(app,now);
         long previous=Prefs.get(app).getLong(PREF_NEXT,0);
-        if(previous>0&&previous<=now&&previous>Prefs.get(app).getLong(PREF_LAST,0))
+        if(previous>0&&previous<=now&&previous>last)
             deliver(app,previous);
         am.cancel(intent(app,0));
         if(!Prefs.notifications(app)) {
@@ -80,10 +81,15 @@ public final class FarmTaskScheduler {
             Prefs.get(app).edit().putLong(PREF_NEXT,nearest).apply();
         }else Prefs.get(app).edit().remove(PREF_NEXT).apply();
     }
-    public static synchronized void deliver(Context c,long expected) {
+    private static long normalizeWatermark(Context c,long now){
+        long raw=Prefs.get(c).getLong(PREF_LAST,0),last=AlarmClockPolicy.normalize(raw,now);
+        if(raw!=last)Prefs.get(c).edit().putLong(PREF_LAST,last).apply();
+        return last;
+    }
+    public static void deliver(Context c,long expected) {
         long now=System.currentTimeMillis();
         if(expected<=0||expected>now+60000)return;
-        long last=Prefs.get(c).getLong(PREF_LAST,0);
+        long last=normalizeWatermark(c,now);
         if(expected<=last)return;
         if(Prefs.notifications(c)){
             int shown=0;
@@ -115,6 +121,7 @@ public final class FarmTaskScheduler {
         Notifications.channels(c);
         Intent open=new Intent(c,MainActivity.class);
         open.putExtra("farm_page",FarmScreens.TASKS);
+        NasedkaRuntime.stamp(open,RestoreGenerationIntent.Kind.FARM_OPEN,Integer.toString(FarmScreens.TASKS));
         open.setFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP|Intent.FLAG_ACTIVITY_SINGLE_TOP);
         PendingIntent pi=PendingIntent.getActivity(c,(int)(task.id&0x7fffffff),
                 open,PendingIntent.FLAG_UPDATE_CURRENT|PendingIntent.FLAG_IMMUTABLE);
@@ -139,6 +146,7 @@ public final class FarmTaskScheduler {
         Intent open=new Intent(c,MainActivity.class);
         open.setFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP|Intent.FLAG_ACTIVITY_SINGLE_TOP);
         open.putExtra("farm_page",FarmScreens.NESTS);
+        NasedkaRuntime.stamp(open,RestoreGenerationIntent.Kind.FARM_OPEN,Integer.toString(FarmScreens.NESTS));
         PendingIntent pending=PendingIntent.getActivity(c,
                 reminder.key.hashCode()&0x7fffffff,open,
                 PendingIntent.FLAG_UPDATE_CURRENT|PendingIntent.FLAG_IMMUTABLE);
@@ -161,8 +169,14 @@ public final class FarmTaskScheduler {
     public static final class Receiver extends BroadcastReceiver {
         @Override public void onReceive(Context c,Intent i) {
             if(i==null||!ACTION.equals(i.getAction()))return;
-            deliver(c,i.getLongExtra("at",0));
-            reschedule(c);
+            DataAccessCoordinator.Admission a=RestoreGenerationIntent.admit(NasedkaRuntime.ACCESS,i,
+                    RestoreGenerationIntent.Kind.FARM_TICK,"rolling");
+            if(a.lease==null){NasedkaRuntime.requestReplan();return;}
+            try(DataAccessCoordinator.Lease lease=a.lease){
+                long at=i.getLongExtra("at",0);
+                if(at==Prefs.get(c).getLong(PREF_NEXT,0))deliver(c,at);
+                reschedule(c);
+            }
         }
     }
 }

@@ -60,7 +60,7 @@ public final class ChannelUpdater {
         String notes=r.notes.trim().isEmpty()?"В выпуске нет описания изменений.":r.notes;
         new AlertDialog.Builder(a).setTitle("Наседка "+r.version)
                 .setMessage("Скачивать только из GitHub Releases. Перед установкой приложение сверит SHA-256.\n\n"+notes)
-                .setNegativeButton("Позже",null).setPositiveButton("Скачать APK",(d,w)->download(a,r)).show();
+                .setNegativeButton("Позже",null).setPositiveButton("Скачать APK",NasedkaRuntime.dialog(a,(d,w)->download(a,r))).show();
     }
     private static File destination(Activity a,String version){
         File dir=a.getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS);

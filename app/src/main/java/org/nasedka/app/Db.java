@@ -21,7 +21,14 @@ public final class Db extends SQLiteOpenHelper {
         public String text;
     }
 
-    public Db(Context c) { super(c, "incuba.db", null, 2); }
+    public Db(Context c) { super(c, "incuba.db", null, 2,RestoreSqlitePreparation.PRESERVE_CORRUPTION); }
+
+    @Override public SQLiteDatabase getReadableDatabase(){
+        NasedkaRuntime.require();return super.getReadableDatabase();
+    }
+    @Override public SQLiteDatabase getWritableDatabase(){
+        NasedkaRuntime.require();return super.getWritableDatabase();
+    }
 
     @Override public void onCreate(SQLiteDatabase db) {
         db.execSQL("CREATE TABLE batches (id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT NOT NULL, species TEXT NOT NULL, incubator_model TEXT NOT NULL, profile_id TEXT NOT NULL DEFAULT 'nesushka', eggs INTEGER NOT NULL, duration INTEGER NOT NULL, started_at INTEGER NOT NULL, manual_turn INTEGER NOT NULL, spray INTEGER NOT NULL, target_temp REAL NOT NULL, active INTEGER NOT NULL DEFAULT 1, hatched INTEGER NOT NULL DEFAULT 0)");
