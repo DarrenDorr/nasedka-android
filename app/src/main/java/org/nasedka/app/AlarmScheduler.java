@@ -42,7 +42,7 @@ public final class AlarmScheduler {
     private static PendingIntent testIntent(Context c, long at) {
         Intent i = new Intent(c, ReminderReceiver.class);
         i.setAction(ReminderReceiver.ACTION_TEST);
-        i.setData(Uri.parse("incuba://diagnostic/test"));
+        NasedkaRuntime.stamp(i,RestoreGenerationIntent.Kind.DIAGNOSTIC,Long.toString(at));
         i.putExtra("scheduled_at", at);
         return PendingIntent.getBroadcast(c, 0, i,
                 PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
@@ -66,6 +66,10 @@ public final class AlarmScheduler {
         AlarmManager alarm = (AlarmManager) app.getSystemService(Context.ALARM_SERVICE);
         if (alarm == null) throw new IllegalStateException("Будильники Android недоступны");
         long at = System.currentTimeMillis() + 2L * 60L * 1000L;
+        long previous=Prefs.get(app).getLong(TEST_AT,0);
+        if(previous>0){
+            PendingIntent old=testIntent(app,previous);alarm.cancel(old);old.cancel();
+        }
         PendingIntent target = testIntent(app, at);
         alarm.cancel(target);
         sendAlarm(app, alarm, at, target);
@@ -74,6 +78,8 @@ public final class AlarmScheduler {
     }
 
     public static void testReceived(Context c, long scheduledAt) {
+        if(scheduledAt<=0||scheduledAt>System.currentTimeMillis()+60000||
+                Prefs.get(c).getLong(TEST_AT,0)!=scheduledAt||Prefs.get(c).getLong(TEST_FIRED,0)>0)return;
         Prefs.get(c).edit().putLong(TEST_FIRED, System.currentTimeMillis())
                 .putLong("diagnostic_test_expected_at", scheduledAt).apply();
         Notifications.test(c);
@@ -163,6 +169,20 @@ public final class AlarmScheduler {
         } else Prefs.get(app).edit().remove(NEXT_AT).apply();
     }
 
+    /** Retry only system-owned delayed deliveries, never a user mutation.
+     * Reuse the original immutable generation identity and a bounded deadline.
+     * No prefs or DB access while a competing operation owns admission. */
+    static void retryDelayed(Context c,Intent source,long deadline){
+        long now=System.currentTimeMillis();
+        if(deadline<now+30000L||deadline>now+2L*60L*60L*1000L)return;
+        AlarmManager alarm=(AlarmManager)c.getSystemService(Context.ALARM_SERVICE);
+        if(alarm==null)return;
+        PendingIntent target=PendingIntent.getBroadcast(c,0,new Intent(source),
+                PendingIntent.FLAG_UPDATE_CURRENT|PendingIntent.FLAG_IMMUTABLE);
+        try{alarm.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP,now+30000L,target);}
+        catch(RuntimeException failure){android.util.Log.w("Nasedka","Delayed delivery retry unavailable",failure);}
+    }
+
     public static void snooze(Context c, String key, long batchId, String type, String title, String message) {
         if (!Prefs.notifications(c)) return;
         AlarmManager alarm = (AlarmManager) c.getSystemService(Context.ALARM_SERVICE);
@@ -172,6 +192,7 @@ public final class AlarmScheduler {
         intent.setAction(ReminderReceiver.ACTION_FIRE);
         NasedkaRuntime.stamp(intent,RestoreGenerationIntent.Kind.FIRE,batchId+":"+key);
         intent.putExtra("key", key); intent.putExtra("batch", batchId);
+        intent.putExtra("retry_until",after15+2L*60L*60L*1000L);
         intent.putExtra("type", type); intent.putExtra("title", title); intent.putExtra("message", message);
         PendingIntent pending = PendingIntent.getBroadcast(c, 0, intent,
                 PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);

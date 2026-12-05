@@ -10,8 +10,15 @@ public final class ReminderReceiver extends BroadcastReceiver {
         if(intent==null)return;
         String action=intent.getAction();
         if(ACTION_TEST.equals(action)){
-            if(!NasedkaRuntime.shortOperation(()->AlarmScheduler.testReceived(context,intent.getLongExtra("scheduled_at",0))))
-                NasedkaRuntime.tell(context);
+            long at=intent.getLongExtra("scheduled_at",0);
+            DataAccessCoordinator.Admission a=RestoreGenerationIntent.admit(NasedkaRuntime.ACCESS,intent,
+                    RestoreGenerationIntent.Kind.DIAGNOSTIC,Long.toString(at));
+            if(a.lease==null){
+                if(a.status!=DataAccessCoordinator.AdmissionStatus.STALE&&at>0&&at<=System.currentTimeMillis())
+                    AlarmScheduler.retryDelayed(context,intent,at+2L*60L*60L*1000L);
+                return;
+            }
+            try(DataAccessCoordinator.Lease l=a.lease){AlarmScheduler.testReceived(context,at);}
             return;
         }
         if(ACTION_TICK.equals(action)){
@@ -35,7 +42,11 @@ public final class ReminderReceiver extends BroadcastReceiver {
         DataAccessCoordinator.Admission a=RestoreGenerationIntent.admit(NasedkaRuntime.ACCESS,intent,kind,batch+":"+key);
         if(a.lease==null){
             if(a.status!=DataAccessCoordinator.AdmissionStatus.STALE)NasedkaRuntime.tell(context);
-            if(kind==RestoreGenerationIntent.Kind.FIRE)NasedkaRuntime.requestReplan();
+            if(kind==RestoreGenerationIntent.Kind.FIRE){
+                if(a.status!=DataAccessCoordinator.AdmissionStatus.STALE)
+                    AlarmScheduler.retryDelayed(context,intent,intent.getLongExtra("retry_until",0));
+                NasedkaRuntime.requestReplan();
+            }
             return;
         }
         try(DataAccessCoordinator.Lease l=a.lease){

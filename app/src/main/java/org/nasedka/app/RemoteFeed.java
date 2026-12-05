@@ -91,7 +91,8 @@ public final class RemoteFeed {
                     }
                 }
                 Release parsed=new Release(tag,body,page,apk,digest);
-                if(!NasedkaRuntime.shortOperation(()->Prefs.get(c).edit().putString("github_release",parsed.toJson().toString())
+                String serialized=parsed.toJson().toString();
+                if(!NasedkaRuntime.shortOperation(()->Prefs.get(c).edit().putString("github_release",serialized)
                         .putLong("github_checked",System.currentTimeMillis()).apply()))
                     throw new IllegalStateException("Data busy");
                 result="Проверка завершена.";

@@ -13,7 +13,7 @@ import java.util.UUID;
  * No production callbacks wired by this component.
  */
 final class RestoreGenerationIntent {
-    enum Kind { FIRE,DONE,SNOOZE,INC_TICK,FARM_TICK,BATCH_OPEN,FARM_OPEN }
+    enum Kind { FIRE,DONE,SNOOZE,INC_TICK,FARM_TICK,BATCH_OPEN,FARM_OPEN,DIAGNOSTIC }
     private RestoreGenerationIntent(){}
     private static boolean validSubject(String subject){
         if(subject==null||subject.isEmpty()||subject.length()>512)return false;

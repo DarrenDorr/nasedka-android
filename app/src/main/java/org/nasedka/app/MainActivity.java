@@ -65,7 +65,7 @@ public final class MainActivity extends Activity {
     private long exportingBatch = -1;
     private int farmPage = 0;
     private DataAccessCoordinator.Token pickerToken;
-    private java.util.UUID renderedGeneration;
+    private DataAccessCoordinator.Token renderedView;
     private boolean resumed,pendingNavigation;
     private final android.os.Handler readiness=new android.os.Handler(android.os.Looper.getMainLooper());
     private final Runnable checkReady=new Runnable(){
@@ -197,11 +197,11 @@ public final class MainActivity extends Activity {
                     readiness.postDelayed(checkReady,400);
                 return;
             }
-            java.util.UUID generation=lease.capture().generation();
-            if(renderedGeneration!=null&&!renderedGeneration.equals(generation)){
+            DataAccessCoordinator.Token current=lease.capture();
+            if(renderedView!=null&&!renderedView.sameView(current)){
                 selectedBatch=-1;farmPage=0;tab=TAB_FARM;pickerToken=null;
             }
-            renderedGeneration=generation;
+            renderedView=current;
             if(pendingNavigation){pendingNavigation=false;fromIntent(getIntent());}
             renderAdmitted();
         }

@@ -13,8 +13,7 @@ import java.util.*;
 import static org.nasedka.app.RestoreFileStorage.*;
 
 /**
- * Candidate joint backup service, deliberately NOT installed in MainActivity
- * or Application until all ordinary accesses share the same coordinator.
+ * Joint backup service; runtime entrypoints share the application coordinator.
  * All paths are private caller-provided paths. Caller must close every handle
  * before relinquishing a logical operation; no SAF or network under a lease.
  */
@@ -65,7 +64,12 @@ final class RestoreBackupService {
     byte[] snapshot(DataAccessCoordinator.Ticket ticket)throws Exception{
         try(DataAccessCoordinator.Lease lease=coordinator.claim(ticket,DataAccessCoordinator.Work.SNAPSHOT)){
             if(lease==null)throw new IOException("Snapshot reservation unavailable");
-            return capture(lease);
+            try{return capture(lease);}
+            catch(Exception failure){
+                // Conservative: cannot distinguish every integrity/I/O error
+                // from a recoverable export limit. Revalidate before ordinary access.
+                lease.requireRecovery();throw failure;
+            }
         }
     }
     private RestoreStartupGate.Inspection resolved()throws IOException{

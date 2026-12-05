@@ -39,6 +39,9 @@ final class DataAccessCoordinator {
             this.source=source; this.generation=generation; this.epoch=epoch;
         }
         UUID generation(){ return generation; }
+        boolean sameView(Token other){
+            return other!=null&&source==other.source&&generation.equals(other.generation)&&epoch==other.epoch;
+        }
     }
 
     static final class Ticket {
@@ -55,7 +58,7 @@ final class DataAccessCoordinator {
         private final Thread owner;
         private final Work work; // null is SHORT
         private final Lease parent;
-        private boolean closed;
+        private boolean closed,recoveryRequired;
         private Lease(DataAccessCoordinator source, Work work, Lease parent) {
             this.source=source; this.owner=Thread.currentThread();
             this.work=work; this.parent=parent;
@@ -72,6 +75,8 @@ final class DataAccessCoordinator {
          * No auto-success on close or on a storage exception.
          */
         void finishVerified(UUID verifiedGeneration){source.finish(this,verifiedGeneration);}
+        /** A snapshot found an unverifiable live state; release into quarantine. */
+        void requireRecovery(){source.requireRecovery(this);}
         @Override public void close(){source.release(this);}
     }
 
@@ -200,6 +205,15 @@ final class DataAccessCoordinator {
         }
     }
 
+    private void requireRecovery(Lease lease){
+        synchronized(mutex){
+            checkTop(lease);
+            if(lease.work!=Work.SNAPSHOT||lease.parent!=null||state!=State.SNAPSHOT)
+                throw new IllegalStateException("Only the snapshot owner can invalidate admission");
+            lease.recoveryRequired=true;
+        }
+    }
+
     private void release(Lease lease){
         synchronized(mutex){
             if(lease.source!=this || lease.owner!=Thread.currentThread())
@@ -210,7 +224,7 @@ final class DataAccessCoordinator {
             checkTop(lease);
             lease.closed=true;top=lease.parent;
             if(top!=null)return;
-            if(lease.work==Work.RESTORE || lease.work==Work.RECOVERY){
+            if(lease.work==Work.RESTORE || lease.work==Work.RECOVERY || lease.recoveryRequired){
                 generation=null;viewEpoch=null;state=State.RECOVERY_REQUIRED;
             }else state=State.READY;
         }
