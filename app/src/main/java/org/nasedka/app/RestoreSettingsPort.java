@@ -50,6 +50,17 @@ final class RestoreSettingsPort implements RestoreFileStorage.SettingsPort {
     }
     UUID generation()throws IOException{requireCertain();return generation(prefs.getAll());}
 
+    /** Public v1 backup fields only, using the established Prefs defaults. */
+    Map<String,Object> portableSettings()throws IOException{
+        requireCertain();
+        Map<String,?> all=prefs.getAll();
+        encode(all);
+        Object[] defaults={"08:00,20:00","08:00,12:00,16:00,20:00","09:00,18:00","09:00",true};
+        Map<String,Object> result=new HashMap<>();
+        for(int i=0;i<5;i++)result.put(KEYS[i],all.containsKey(KEYS[i])?all.get(KEYS[i]):defaults[i]);
+        return result;
+    }
+
     /** Called only after startup has resolved journals and verified the pair. */
     UUID initializeGeneration()throws IOException {
         requireCertain();

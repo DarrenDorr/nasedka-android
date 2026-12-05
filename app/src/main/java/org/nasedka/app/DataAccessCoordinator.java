@@ -132,6 +132,14 @@ final class DataAccessCoordinator {
         }
     }
 
+    /** Service-specific claim: a wrong kind must not consume the reservation. */
+    Lease claim(Ticket ticket,Work required){
+        synchronized(mutex){
+            if(ticket==null||required==null||ticket.work!=required)return null;
+            return claim(ticket);
+        }
+    }
+
     /** Exactly one claimant; no transferable live lease. */
     Lease claim(Ticket ticket){
         synchronized(mutex){

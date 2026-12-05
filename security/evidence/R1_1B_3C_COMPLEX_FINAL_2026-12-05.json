@@ -1,0 +1,133 @@
+{
+  "stage": "R1.1b-3c complex",
+  "tested_commit": "a9c371bdb5c52d3b134041bea3f248542718a407",
+  "gate": "PASS_ISOLATED_COMPLEX_SCOPE",
+  "verification_date": "2026-12-05",
+  "build": {
+    "run": 47483774482,
+    "job": 145560547623,
+    "result": "PASS",
+    "jvm": {
+      "artifact": 15916794109,
+      "archive_sha256": "2f92d255fdd2a0259ba01b9fa3728212c869f7d006cb498c2bd55a766157aed2",
+      "suites": {
+        "DataAccessCoordinatorTest": {
+          "count": 13,
+          "sha256": "e56b12253e46281c346cc49f1369ceb2cee5004205b814bdc330789dc68363d3"
+        },
+        "RestoreJournalTest": {
+          "count": 8,
+          "sha256": "ebe854473e74d767da71855bd509e3af914f87fdd2059dfd839354892fa73922"
+        },
+        "RestoreGenerationAdmissionTest": {
+          "count": 3,
+          "sha256": "3faa5e35246b846bed0ebce109275033b70e0b705e33dde0ab79d485e7ac76a5"
+        },
+        "RestoreProtocolTest": {
+          "count": 9,
+          "sha256": "69b22622d9915ec15a27fe97bf4e1111c316e9944718472e4a9fd5b497581898"
+        },
+        "RestoreStartupGateTest": {
+          "count": 11,
+          "sha256": "12422ef92d60c698045836ee7a5d70bc923f3be678200efd7c3c324e6261934c"
+        }
+      },
+      "failed": 0,
+      "skipped": 0
+    },
+    "linux_enospc": {
+      "artifact": 15916509710,
+      "archive_sha256": "403f6eb5cd40bd16df8d318bfde6511cc00bd686b8ce5647e3297799f275b1ec",
+      "log_sha256": "e280cd70ca2f9f91edf2a8e5a41d29cdea7098f4a20ffb7656298ba5cc18e6ae",
+      "result": "PASS"
+    }
+  },
+  "android": {
+    "run": 47483774398,
+    "job": 145560547113,
+    "result": "PASS",
+    "api": 35,
+    "artifact": 15917547128,
+    "archive_sha256": "485e688c7664740f8e2db3517938a1b06371af1185fadd1d686777b199bb77c6",
+    "xml_sha256": "cc98c1832b882400ab126bfdcfc67268e38afb1655164de392f65377e20a099d",
+    "counts": {
+      "RestoreFileStorageTest": 31,
+      "RestoreStartupFilesTest": 18,
+      "BackupReliabilityTest": 10,
+      "RestoreGenerationIntentTest": 5
+    },
+    "failed": 0,
+    "skipped": 0,
+    "process_json_sha256": "2c29678bf2d74da94aea72654137fa62f4d104beddb766dba223fcb58f845bc5",
+    "cases": [
+      {
+        "name": "prepared",
+        "phase": "NONE",
+        "killed_pid": 4626,
+        "recovery_pid": 4669,
+        "outcome": "NO_PENDING",
+        "result": "PASS"
+      },
+      {
+        "name": "first-db",
+        "phase": "PENDING",
+        "killed_pid": 4701,
+        "recovery_pid": 4734,
+        "outcome": "OLD_GENERATION",
+        "result": "PASS"
+      },
+      {
+        "name": "settings",
+        "phase": "PENDING",
+        "killed_pid": 4765,
+        "recovery_pid": 4799,
+        "outcome": "OLD_GENERATION",
+        "result": "PASS"
+      },
+      {
+        "name": "committed",
+        "phase": "COMMITTED",
+        "killed_pid": 4830,
+        "recovery_pid": 4862,
+        "outcome": "NEW_GENERATION",
+        "result": "PASS"
+      },
+      {
+        "name": "rollback",
+        "phase": "PENDING",
+        "killed_pid": 4894,
+        "recovery_pid": 4927,
+        "outcome": "OLD_GENERATION",
+        "result": "PASS"
+      },
+      {
+        "name": "rolled-back-cleanup",
+        "phase": "ROLLED_BACK",
+        "killed_pid": 4961,
+        "recovery_pid": 4994,
+        "outcome": "OLD_GENERATION",
+        "result": "PASS"
+      },
+      {
+        "name": "ambiguous-settings",
+        "phase": "PENDING",
+        "killed_pid": 5026,
+        "recovery_pid": 5061,
+        "outcome": "OLD_GENERATION",
+        "result": "PASS"
+      }
+    ],
+    "enospc": {
+      "result": "PASS",
+      "capacity_bytes": 8388608,
+      "pid": 5141,
+      "witness_sha256": "379d1e8342be789df2dffbece84119724f5117fdf221e5577a7158e209ebaa62",
+      "mount_sha256": "873730229eaf5750b9295b903250ac636bb2d3d65b5d9f69761cf196d9c124cb",
+      "instrumentation_sha256": "b3d315759447c6027587c47d83764ff7f44eed163e3cf0c853a33dee79538241"
+    }
+  },
+  "total_passed": 117,
+  "failed": 0,
+  "not_run": 0,
+  "verification": "Both runs SUCCESS. Independently downloaded three ZIPs, matched all SHA-256, parsed six XML reports, counted 108 cases no failure/error/skipped nodes, read seven actual PID pairs and ENOSPC logs/witness. Ambiguous-settings case simulates commit(false), not hardware failure."
+}

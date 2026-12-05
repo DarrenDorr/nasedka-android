@@ -239,7 +239,7 @@ final class RestoreFileStorage implements RestoreProtocol.Storage {
         }
         publishFile(t,target);
     }
-    private static void writeDurable(Path target,byte[] bytes) throws IOException {
+    static void writeDurable(Path target,byte[] bytes) throws IOException {
         Path t=temp(target);removeRegular(t);
         try(FileChannel out=FileChannel.open(t,StandardOpenOption.CREATE_NEW,StandardOpenOption.WRITE)){
             ByteBuffer buf=ByteBuffer.wrap(bytes);while(buf.hasRemaining())out.write(buf);out.force(true);
