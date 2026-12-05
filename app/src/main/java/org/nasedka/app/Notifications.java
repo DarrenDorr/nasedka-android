@@ -75,7 +75,9 @@ public final class Notifications {
     private static PendingIntent action(Context c, String action, Reminder r) {
         Intent i = new Intent(c, ReminderReceiver.class);
         i.setAction(action);
-        i.setData(Uri.parse("incuba://action/" + action + "/" + Uri.encode(r.key)));
+        RestoreGenerationIntent.Kind kind=ReminderReceiver.ACTION_DONE.equals(action)?
+                RestoreGenerationIntent.Kind.DONE:RestoreGenerationIntent.Kind.SNOOZE;
+        NasedkaRuntime.stamp(i,kind,r.batchId+":"+r.key);
         i.putExtra("key", r.key);
         i.putExtra("batch", r.batchId);
         i.putExtra("type", r.type);
@@ -95,7 +97,7 @@ public final class Notifications {
         if (manager == null || !manager.areNotificationsEnabled()) return;
         Intent open = new Intent(c, MainActivity.class);
         open.setFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP | Intent.FLAG_ACTIVITY_SINGLE_TOP);
-        open.setData(Uri.parse("incuba://batch/" + r.batchId));
+        NasedkaRuntime.stamp(open,RestoreGenerationIntent.Kind.BATCH_OPEN,Long.toString(r.batchId));
         open.putExtra("batch_id", r.batchId);
         PendingIntent content = PendingIntent.getActivity(c, 0, open,
                 PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);

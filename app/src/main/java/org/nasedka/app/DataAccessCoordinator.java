@@ -76,6 +76,15 @@ final class DataAccessCoordinator {
     }
 
     State state(){synchronized(mutex){return state;}}
+    void requireShortOwner(){
+        synchronized(mutex){
+            if(state!=State.SHORT||top==null)throw new IllegalStateException("Data access not admitted");
+            checkTop(top);
+        }
+    }
+    Token currentToken(){
+        synchronized(mutex){requireShortOwner();return capture(top);}
+    }
 
     /** Immediate busy/blocked rejection; no waiting for active operation. */
     Lease tryShort(){return admitShort(null,false);}

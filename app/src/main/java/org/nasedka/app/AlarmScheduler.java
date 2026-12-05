@@ -33,7 +33,7 @@ public final class AlarmScheduler {
     private static PendingIntent nextIntent(Context c, long at) {
         Intent i = new Intent(c, ReminderReceiver.class);
         i.setAction(ReminderReceiver.ACTION_TICK);
-        i.setData(Uri.parse("incuba://alarm/next"));
+        NasedkaRuntime.stamp(i,RestoreGenerationIntent.Kind.INC_TICK,"rolling");
         i.putExtra("scheduled_at", at);
         return PendingIntent.getBroadcast(c, 0, i,
                 PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
@@ -61,7 +61,7 @@ public final class AlarmScheduler {
     }
 
     /** Test alarm is independent of the incubation timetable and survives normal rescheduling. */
-    public static synchronized long scheduleTest(Context c) {
+    public static long scheduleTest(Context c) {
         Context app = c.getApplicationContext();
         AlarmManager alarm = (AlarmManager) app.getSystemService(Context.ALARM_SERVICE);
         if (alarm == null) throw new IllegalStateException("Будильники Android недоступны");
@@ -93,7 +93,7 @@ public final class AlarmScheduler {
     }
 
     /** Reconstructs missed/delayed events; shows only the newest actionable notifications. */
-    public static synchronized void deliverTick(Context c, long expectedAt) {
+    public static void deliverTick(Context c, long expectedAt) {
         long now = System.currentTimeMillis();
         if (expectedAt <= 0 || expectedAt > now + 60_000) return;
         long last = Prefs.get(c).getLong(LAST_DELIVERED, 0);
@@ -124,7 +124,7 @@ public final class AlarmScheduler {
                 .putLong("last_alarm_lateness_ms", Math.max(0, now - expectedAt)).apply();
     }
 
-    public static synchronized void reschedule(Context c) {
+    public static void reschedule(Context c) {
         Context app = c.getApplicationContext();
         AlarmManager alarm = (AlarmManager) app.getSystemService(Context.ALARM_SERVICE);
         if (alarm == null) return;
@@ -170,7 +170,7 @@ public final class AlarmScheduler {
         long after15 = System.currentTimeMillis() + 15 * 60 * 1000L;
         Intent intent = new Intent(c, ReminderReceiver.class);
         intent.setAction(ReminderReceiver.ACTION_FIRE);
-        intent.setData(Uri.parse("incuba://snooze/" + Uri.encode(key) + "/" + after15));
+        NasedkaRuntime.stamp(intent,RestoreGenerationIntent.Kind.FIRE,batchId+":"+key);
         intent.putExtra("key", key); intent.putExtra("batch", batchId);
         intent.putExtra("type", type); intent.putExtra("title", title); intent.putExtra("message", message);
         PendingIntent pending = PendingIntent.getBroadcast(c, 0, intent,

@@ -11,6 +11,7 @@ import java.util.List;
 public final class Prefs {
     private Prefs() {}
     public static SharedPreferences get(Context c) {
+        NasedkaRuntime.require();
         return c.getSharedPreferences("incuba_settings", Context.MODE_PRIVATE);
     }
     public static boolean notifications(Context c) { return get(c).getBoolean("notifications", true); }

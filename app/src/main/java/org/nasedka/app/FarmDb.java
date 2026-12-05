@@ -49,7 +49,14 @@ public final class FarmDb extends SQLiteOpenHelper {
         public double delta;
         public String kind,note;
     }
-    public FarmDb(Context context) { super(context,NAME,null,2); }
+    public FarmDb(Context context) { super(context,NAME,null,2,RestoreSqlitePreparation.PRESERVE_CORRUPTION); }
+
+    @Override public SQLiteDatabase getReadableDatabase(){
+        NasedkaRuntime.require();return super.getReadableDatabase();
+    }
+    @Override public SQLiteDatabase getWritableDatabase(){
+        NasedkaRuntime.require();return super.getWritableDatabase();
+    }
 
     @Override public void onCreate(SQLiteDatabase db) {
         db.execSQL("CREATE TABLE flock (id INTEGER PRIMARY KEY AUTOINCREMENT,name TEXT NOT NULL,species TEXT NOT NULL,breed TEXT NOT NULL,place TEXT NOT NULL,since INTEGER NOT NULL,hatched_at INTEGER NOT NULL DEFAULT 0)");
